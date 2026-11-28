@@ -34,6 +34,7 @@ def _installed(con, table):
 
 
 def schema_context(path):
+    from .area_profile import PROMPT_GUIDANCE as PROFILE_GUIDANCE  # imports this module
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as con:
         if not _installed(con, "acs_measures"):
             return ""
@@ -113,10 +114,10 @@ HOW TO ANSWER WELL. The users are business owners, county staff and students mak
 - You may write SEVERAL queries. Put the main query first. Before each extra query write one line
   "-- evidence: <short label of what it shows>". Up to 4 queries in total, no semicolons.
 - For a decision, recommendation, "should I", "where", "is it a good idea", needs or planning question,
-  add evidence queries for the factors that matter: demand (residents, households, income, age, jobs
-  located there), supply (existing competitors, ideally per 1,000 residents), access (stations, bus
-  stops, parking), risk (crime, crashes) and trend (change between vintages or years). Pick the 2-3
-  that matter most for this question.
+  use the NEIGHBORHOOD PROFILE below for demand, access and risk instead of writing those queries.
+  The main query covers supply (existing competitors or similar places, ideally per 1,000 residents)
+  or whatever is specific to the question. Add an evidence query only for a factor the profile does
+  not cover (parking, rents, trend, crashes) and only when it matters for this question.
 - Always give a benchmark so a figure means something: compare the area with Silver Spring overall, the
   county, or a peer place (Bethesda, Rockville, Wheaton, Takoma Park), using the same measure and
   vintage. A rate beats a raw count when areas differ in size.
@@ -134,6 +135,8 @@ HOW TO ANSWER WELL. The users are business owners, county staff and students mak
   public parking capacity for parking, child population and child care counts for daycare demand,
   rental survey or Census rent for rents), answer with that evidence and label it in a text column as
   'Closest available evidence: ...'. Reply CANNOT_ANSWER only when no table holds anything relevant.
+
+{PROFILE_GUIDANCE}
 """.strip()
 
 

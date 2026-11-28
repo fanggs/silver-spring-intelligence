@@ -254,6 +254,33 @@ by raw count. Measured on 10 comparison questions, twice: mismatched
 denominators 2 -> 0; blind judge query 3.0-3.1 -> 3.6-4.0, insight
 2.7-2.8 -> 3.1-3.3; the 20 general questions unchanged.
 
+**Neighborhood profile (Nov 28, `answers/area_profile.py`).** Decision
+questions were the slow class: 20-34 s, against 6-11 s for everything else,
+because the model planned and wrote 2-3 evidence queries for demand, access
+and risk on every one (3,000-7,000 output tokens, most of it thinking; time
+tracks output tokens at ~250/s). Those facts are the same for any business,
+so code now builds them. The model writes one line, `-- profile` (every
+Silver Spring area plus a Silver Spring row) or `-- profile: <name>: SELECT
+geoid FROM places WHERE ...` (one area plus 'Rest of Silver Spring', or
+Silver Spring when the area is outside it), and keeps writing the
+question-specific main query (competitors, venues). The profile is a fixed
+query through the same guard: residents, households, median income (single
+areas only; medians don't add), shares under 18, 65+, below poverty,
+income mix, renters, no-vehicle households, jobs located and per 1,000
+residents, transit stations, bus stops, and distinct crime incidents in the
+last 12 months per 1,000 residents. Transit and crime records cover Silver
+Spring and its edges only, so outside areas get NULL there, never 0. If the
+area SELECT fails, the profile covers all of Silver Spring. The answer step
+is told to cite only the 2 profile measures that matter and to flag
+crime-per-resident in job-heavy areas. Measured on the 20 questions plus 4
+new decision questions, twice each, against the current version twice: the
+query step for decision questions went from a median of 16.6-17.5 s to
+9.8 s; whole decision questions 26.6-27.6 s -> 20.8-23.0 s; others
+unchanged. Blind judge overall: direct 4.27 -> 4.42, insight 3.02 -> 3.15,
+honest 3.58 -> 3.73, query 3.98 -> 4.06; decision questions insight
+3.17 -> 3.67. What's left on those questions is the answer step (~8-10 s)
+and the occasional number-check rewrite.
+
 Context tables, built by `get_data/fetch_insights.py` and registered in
 `insight_sources` (same columns as `community_sources`, so the prompt
 describes them automatically; guidance in `answers/insight_context.py`):

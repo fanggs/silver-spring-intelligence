@@ -34,7 +34,7 @@ from pydantic import BaseModel
 from answers.schema import SCHEMA_DESCRIPTION, COVERAGE_BLURB
 from answers.sql_guard import run, UnsafeQuery
 from answers.community_context import CRIME_GROUPS, catalog, crime_group, schema_context, used_sources, notes as community_notes
-from answers import demographic_context, insight_context
+from answers import area_profile, demographic_context, insight_context
 from answers.response_cache import AnswerCache
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -503,7 +503,11 @@ def _answer_question(q: Question):
     # queries for the other factors a decision needs. Each is validated and
     # run exactly like the main one; the model never sees their numbers
     # until the database has produced them.
+    sql, profile_request = area_profile.parse_profile(sql)
     sql, evidence_blocks = _evidence_blocks(sql)
+    if not sql.strip() and profile_request is not None and not evidence_blocks:
+        # The profile was all the model asked for: it becomes the main result.
+        sql, profile_request = area_profile.profile_sql(), None
 
     # 2. Validate and run it read-only against the real database.
     _progress("database")
@@ -534,8 +538,10 @@ def _answer_question(q: Question):
             if "CANNOT_ANSWER" in sql.upper():
                 _log_gap(question, "no_data_for_question")
                 return _cannot()
+            sql, repaired_profile = area_profile.parse_profile(sql)
             sql, repaired_evidence = _evidence_blocks(sql)
             evidence_blocks = evidence_blocks or repaired_evidence
+            profile_request = profile_request or repaired_profile
 
     if not rows:
         _log_gap(question, "no_rows", None, executed_sql)
@@ -547,6 +553,8 @@ def _answer_question(q: Question):
     rows, locations = _attach_places(rows, executed_sql)
 
     evidence = _run_evidence(question, evidence_blocks)
+    if profile_request is not None:
+        evidence = _run_profile(question, profile_request) + evidence
     evidence_sql = "\n".join(item["sql"] for item in evidence)
     notes = _answer_notes(executed_sql, rows, question)
     for item in evidence:
@@ -645,6 +653,12 @@ def _answer_question(q: Question):
             "attendees that will help choose the topic, venue, or format. Avoid generic advice "
             "like 'do market research' and avoid assuming the user can get private sales data. "
             "Do not add a next step to an ordinary lookup. "
+            + ("The neighborhood profile is background for every kind of business: cite only the 2 "
+               "measures from it that matter most for this question, never a run-down of its columns, "
+               "and open with a clear verdict (yes, no, or which area) before any figure. Crime per "
+               "1,000 residents overstates risk where many people work but few live (high jobs per "
+               "1,000 residents): if you cite crime for such an area, say so. "
+               if any(item["label"] == area_profile.PROFILE_LABEL for item in evidence) else "")
             + ("Use plain text, under 120 words in total. Supporting evidence is given, so synthesise it: "
                "first a one-sentence direct answer or verdict; then 2-3 short sentences, each giving one "
                "finding that bears on the decision with its comparison (this area vs Silver Spring, the "
@@ -918,6 +932,31 @@ def _run_evidence(question, blocks):
         if rows:
             found.append({"label": _no_tract_words(label), "sql": executed, "rows": _neutral_union_columns(rows, executed)})
     return found
+
+
+def _run_profile(question, request):
+    """The standard neighborhood profile the model asked for with '-- profile'.
+
+    The model names the area with a SELECT of its tract geoids; that query
+    goes through the same guard as any other. If it fails, the profile
+    covers all of Silver Spring rather than being dropped.
+    """
+    selected = None
+    if request.get("area_sql"):
+        try:
+            rows, _ = _run_query(request["area_sql"])
+            selected = [str(row.get("geoid")) for row in rows if row.get("geoid")] or None
+        except (UnsafeQuery, sqlite3.Error) as exc:
+            _log_gap(question, "profile_area_error", str(exc), request["area_sql"])
+    sql = area_profile.profile_sql(selected, request.get("name") if selected else None)
+    try:
+        rows, executed = _run_query(sql)
+    except (UnsafeQuery, sqlite3.Error) as exc:
+        _log_gap(question, "profile_error", str(exc), sql)
+        return []
+    if not rows:
+        return []
+    return [{"label": area_profile.PROFILE_LABEL, "sql": executed, "rows": rows}]
 
 
 def _display_precision(row):
