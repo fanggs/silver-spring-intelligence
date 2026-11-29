@@ -34,7 +34,7 @@ from pydantic import BaseModel
 from answers.schema import SCHEMA_DESCRIPTION, COVERAGE_BLURB
 from answers.sql_guard import run, UnsafeQuery
 from answers.community_context import CRIME_GROUPS, catalog, crime_group, schema_context, used_sources, notes as community_notes
-from answers import area_profile, demographic_context, insight_context
+from answers import area_profile, demographic_context, insight_context, reliability
 from answers.response_cache import AnswerCache
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -647,6 +647,14 @@ def _answer_question(q: Question):
         summary = _demographic_count(question, executed_sql, rows)
     if summary is None and not evidence and not zero_records:
         summary = _single_listing_count(question, executed_sql, rows)
+        # A bare count says nothing about whether it is a lot: the same
+        # listings per resident here and in the rest of Silver Spring, by code.
+        benchmark = _listing_benchmark(question, executed_sql, rows) if summary else None
+        if benchmark:
+            item, sentence = benchmark
+            summary = f"{summary} {sentence}"
+            evidence = evidence + [item]
+            citable_sql += "\n" + item["sql"]
     if summary is None:
         answer_prompt = (
             f"Question: {question}\n\n"
@@ -793,6 +801,13 @@ def _answer_question(q: Question):
                 "call a hotel a conference venue."
             )
             total_values = set(total_values) | breakdown_values
+        # Small-area Census estimates have wide margins: code tests which
+        # differences are real, so a 10.0% vs 9.9% "highest" is called a tie.
+        tie_text, tie_values = reliability.tie_facts(rows[:len(display_rows)],
+                                                     [reliability.label_of(r) for r in display_rows])
+        if tie_text:
+            answer_prompt += tie_text
+            total_values = set(total_values) | tie_values
         if set(_sql_geoids(executed_sql)) == set(SILVER_SPRING_GEOIDS):
             # Both models misread these as "tracts that may not be Silver
             # Spring", or picked the middle tract as the area's median.
@@ -1457,15 +1472,40 @@ def _place_count(question, sql, rows):
     row = rows[0]
     estimates = [column for column in ("female_count", "male_count", "population_count")
                  if type(row.get(column)) is int and row[column] >= 0]
+    # A sex count may come with the total population, its denominator.
+    if len(estimates) == 2 and "population_count" in estimates:
+        estimates.remove("population_count")
+    geoid = re.findall(r"\bgeoid\s*=\s*'(\d+)'", sql, re.I)
+    if not estimates and len(set(geoid)) == 1:
+        # The query renamed the column (female_count AS female_estimate):
+        # read the place's own row and take the estimate whose value it returned.
+        with sqlite3.connect(f'file:{DATABASE_PATH}?mode=ro', uri=True) as con:
+            con.row_factory = sqlite3.Row
+            found = con.execute("SELECT female_count, female_margin_of_error, male_count, male_margin_of_error, "
+                                "population_count, population_margin_of_error FROM place_data WHERE geoid = ?",
+                                (geoid[0],)).fetchone()
+        returned = {v for v in row.values() if type(v) is int}
+        matches = [c for c in ("female_count", "male_count", "population_count")
+                   if found and found[c] in returned]
+        if len(matches) == 2 and "population_count" in matches:
+            matches.remove("population_count")
+        if len(matches) == 1:
+            estimates = matches
+            row = {k: found[k] for k in found.keys()}
     if len(estimates) != 1:
         return None
     column = estimates[0]
     estimate = f"{row[column]:,}"
+    moe = row.get(column.removesuffix("_count") + "_margin_of_error")
+    margin = f" (margin of error ±{moe:,})" if type(moe) is int and moe >= 0 else ""
     if column == "population_count":
-        return f"Silver Spring has an estimated population of {estimate} people."
+        return f"Silver Spring has an estimated population of {estimate} people{margin}."
     sex = column.removesuffix("_count")
     prefix = "Self-identified gender is not measured by this dataset. " if re.search(r'identif|gender', question, re.I) else ''
-    return prefix + f"The Census estimates that {estimate} Silver Spring residents are classified as {sex}."
+    total = row.get("population_count")
+    share = (f", {100 * row[column] / total:.1f}% of the {total:,} residents"
+             if type(total) is int and total > 0 else "")
+    return prefix + f"The Census estimates that {estimate} Silver Spring residents are classified as {sex}{margin}{share}."
 
 
 def _demographic_count(question, sql, rows):
@@ -1534,6 +1574,105 @@ def _single_listing_count(question, sql, rows):
     name = next((n for n in names if n.lower() in question.lower()), None)
     area = f'the area used to approximate {name}' if name else 'the selected areas'
     return f'There are {count:,} mapped {label} listings in {area}.'
+
+
+def _top_level_split(text, word):
+    """Split text on a keyword outside parentheses and quotes."""
+    parts, depth, quote, start = [], 0, False, 0
+    pattern = re.compile(rf"\b{word}\b", re.I)
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "'":
+            quote = not quote
+        elif not quote and ch == "(":
+            depth += 1
+        elif not quote and ch == ")":
+            depth -= 1
+        elif not quote and depth == 0:
+            match = pattern.match(text, i)
+            if match and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+                parts.append(text[start:i])
+                start = i = match.end()
+                continue
+        i += 1
+    parts.append(text[start:])
+    return [part.strip() for part in parts]
+
+
+_AREA_FILTER = re.compile(r"^(?:\w+\.)?geoid\s*(?:=\s*'(\d{11})'|IN\s*\((.*)\))$", re.I | re.S)
+
+
+def _listing_benchmark(question, sql, rows):
+    """For "how many X in <area>", the same listings counted per resident in
+    the area and in the rest of Silver Spring, by the code-built supply query.
+
+    The count query's WHERE is split, in code, into its area filter (a geoid
+    condition) and the rest (what is counted). Returns (evidence item,
+    sentence) or None. The sentence's rates are values in the supply rows,
+    and it is used only when the supply query recounts the area to exactly
+    the number already on screen.
+    """
+    text = sql.strip().rstrip(';')
+    match = re.search(r"\bFROM\s+businesses(?:\s+(?:AS\s+)?(?!WHERE\b)(\w+))?\s+WHERE\s+(.+)$", text, re.I | re.S)
+    counts = [v for k, v in rows[0].items() if (k == 'count' or k.endswith('_count')) and type(v) is int]
+    if not match or len(rows) != 1 or len(counts) != 1 or re.search(r"\b(?:ORDER|LIMIT|GROUP|HAVING)\b", match[2], re.I):
+        return None
+    where = match[2]
+    if len(_top_level_split(where, "OR")) != 1:
+        return None
+    terms = _top_level_split(where, "AND")
+    areas = [(i, _AREA_FILTER.match(t)) for i, t in enumerate(terms) if _AREA_FILTER.match(t)]
+    if len(areas) != 1 or len(terms) < 2:
+        return None
+    index, found = areas[0]
+    rest = " AND ".join(t for i, t in enumerate(terms) if i != index)
+    if re.search(r"\bgeoid\b", rest, re.I):
+        return None
+    inner = found[2] or ""
+    if found[1]:
+        selected = [found[1]]
+    elif re.match(r"^\s*(?:select|with)\b", inner, re.I):
+        try:
+            area_rows, _ = _run_query(inner)
+        except (UnsafeQuery, sqlite3.Error):
+            return None
+        selected = [str(r.get("geoid")) for r in area_rows if r.get("geoid")]
+    else:
+        selected = re.findall(r"'(\d{11})'", inner)
+    selected = list(dict.fromkeys(selected))
+    if not selected or set(selected) >= set(SILVER_SPRING_GEOIDS):
+        return None
+    with sqlite3.connect(f'file:{DATABASE_PATH}?mode=ro', uri=True) as con:
+        names = [r[0] for r in con.execute('SELECT DISTINCT name FROM places ORDER BY LENGTH(name) DESC')]
+    name = next((n for n in names if n.lower() in question.lower()), None)
+    alias = f" {match[1]}" if match[1] else ""
+    listing_sql = f"SELECT geoid, name, source_url FROM businesses{alias} WHERE {rest}"
+    label = next((v for k, v in rows[0].items() if k in ("label", "metric", "counted") and isinstance(v, str)),
+                 None) or "Matching listings"
+    supply = _supply_sql(question, {"listing_sql": listing_sql, "label": label}, (selected, name))
+    if not supply:
+        return None
+    try:
+        supply_rows, executed = _run_query(supply)
+    except (UnsafeQuery, sqlite3.Error):
+        return None
+    per = next((int(k.rsplit("_", 2)[-2]) for k in supply_rows[0] if k.startswith("listings_per_")), None) if supply_rows else None
+    if not per:
+        return None
+    rate_key = f"listings_per_{per}_residents"
+    own = (next((r for r in supply_rows if not r.get("geoid") and r.get("area") not in _BENCHMARKS), None)
+           if len(selected) > 1 else next((r for r in supply_rows if r.get("geoid")), None))
+    bench = next((r for r in supply_rows if r.get("area") in _BENCHMARKS), None)
+    if (not own or not bench or own.get("listing_count") != counts[0]
+            or own.get(rate_key) is None or bench.get(rate_key) is None):
+        return None
+    where_bench = "the rest of Silver Spring" if bench["area"] == _BENCHMARKS[0] else "Silver Spring overall"
+    sentence = (f"That is {own[rate_key]:g} per {per:,} residents, against {bench[rate_key]:g} per "
+                f"{per:,} in {where_bench}.")
+    item = {"label": f"{area_profile.SUPPLY_LABEL}: {label}", "sql": executed,
+            "rows": _neutral_union_columns(supply_rows, executed)}
+    return item, sentence
 
 
 # The page lists an answer's places only up to this many (page/script.js
