@@ -153,8 +153,18 @@ Spring is the subject.
   the county for an explicit county question. Never add the CDP row to tract rows.
 
 - People write the name loosely. "Silver Springs", "silver spring md",
-  "downtown Silver Spring", "SS" and similar ALL mean Silver Spring. Never
-  refuse a question because the spelling is off — read what they meant.
+  "SS" and similar ALL mean Silver Spring. Never refuse a question because
+  the spelling is off — read what they meant.
+
+- DOWNTOWN. "Downtown Silver Spring", "downtown", "the CBD" and "the Silver
+  Spring CBD" mean the official downtown plan area:
+  places.name = 'Silver Spring Downtown' (kind 'planning area', 5 tracts).
+  The OpenStreetMap point named 'Downtown Silver Spring' sits in one of those
+  tracts only; never use it for downtown.
+- When the user's words could match both an OpenStreetMap point place and an
+  official area (kind 'planning area' or 'district') for the same place
+  ('Wheaton' and 'Wheaton CBD and Vicinity'), use the official area, and say
+  which one you used.
 
 - NEIGHBOURHOODS AND DISTRICTS live in the `places` table. Do not guess a
   place's tracts and do not refuse a named place before checking it. Join:

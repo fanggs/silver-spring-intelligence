@@ -204,6 +204,13 @@ seven downtown planning districts retain the project's reviewed tract mappings
 and their method. These mappings approximate district geography. Counts over
 those mappings describe whole tracts and depend on OpenStreetMap coverage.
 
+**Downtown** (Nov 29) means the county's Downtown Plan area, `places.name =
+'Silver Spring Downtown'` (5 tracts). OpenStreetMap also has a point named
+'Downtown Silver Spring', which sits in one of those tracts; matching the
+user's wording to it counted about a fifth of downtown (0 gyms instead of
+3). The prompt defines downtown and prefers an official area over a point
+for the same place.
+
 A complete rebuild writes and validates a separate database file before
 replacing the output. See [the data pipeline](get_data/README.md).
 

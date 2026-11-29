@@ -279,3 +279,22 @@ class ModelCallTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DowntownTests(unittest.TestCase):
+    """'Downtown Silver Spring' is the official plan area, not one tract (Nov 29)."""
+
+    def test_the_prompt_defines_downtown_as_the_plan_area(self):
+        from answers.schema import SCHEMA_DESCRIPTION
+        self.assertIn("places.name = 'Silver Spring Downtown'", SCHEMA_DESCRIPTION)
+        self.assertNotIn('"downtown Silver Spring", "SS"', SCHEMA_DESCRIPTION)
+
+    def test_the_plan_area_covers_more_than_the_point(self):
+        import sqlite3
+        from answers import main
+        con = sqlite3.connect(f"file:{main.DATABASE_PATH}?mode=ro", uri=True)
+        tracts = lambda name: {r[0] for r in con.execute("SELECT geoid FROM places WHERE name = ?", (name,))}
+        downtown, point = tracts("Silver Spring Downtown"), tracts("Downtown Silver Spring")
+        con.close()
+        self.assertGreater(len(downtown), 1)
+        self.assertTrue(point < downtown)
