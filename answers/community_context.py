@@ -60,6 +60,9 @@ def crime_definitions():
     return "\n".join(lines)
 
 
+SQL_KEYWORD_COLUMNS = {'when', 'order', 'group', 'from', 'to', 'select', 'where', 'case'}
+
+
 def connect(path):
     con = sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro', uri=True)
     con.row_factory = sqlite3.Row
@@ -90,7 +93,11 @@ def schema_context(path):
             if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                 continue
             columns = [(r['name'],r['type']) for r in con.execute('PRAGMA table_info("'+table+'")')]
-            parts.append('TABLE '+table+' ('+', '.join(k+' '+t for k,t in columns)+')')
+            # A column named after an SQL keyword must be written in double
+            # quotes ("when"), or SQLite rejects the whole query.
+            parts.append('TABLE '+table+' ('+', '.join(('"'+k+'"' if k.lower() in SQL_KEYWORD_COLUMNS else k)+' '+t for k,t in columns)+')')
+            if any(k.lower() in SQL_KEYWORD_COLUMNS for k,_ in columns):
+                parts.append('Write the date column as "when", in double quotes, everywhere (SELECT, WHERE, strftime): bare when is an SQL keyword.')
             parts.append(source['label']+': '+source['coverage_note'])
             parts.append('Coverage: '+source['geography']+'. Source retrieval date: '+str(source['retrieved_at'] or 'unknown')+'. Data vintage: '+str(source['data_vintage'] or 'unknown')+'. Import time is NOT a source date.')
             for key in ('category', 'land_use', 'usecode', 'worktype', 'report_type', 'person_type',

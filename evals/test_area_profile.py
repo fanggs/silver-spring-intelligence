@@ -51,7 +51,7 @@ class ProfileQueryTests(unittest.TestCase):
         selected = list(SILVER_SPRING_TRACTS[:3])
         out = rows(area_profile.profile_sql(selected, "Test area"))
         labels = [r["area"] for r in out]
-        self.assertIn("Test area (total)", labels)
+        self.assertIn("Test area", labels)
         self.assertEqual(labels[-1], "Rest of Silver Spring")
         everything = rows(area_profile.profile_sql())[-1]["residents"]
         self.assertEqual(out[-2]["residents"] + out[-1]["residents"], everything)

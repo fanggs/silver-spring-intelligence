@@ -129,11 +129,102 @@ def profile_sql(selected=None, name=None):
         # Each tract of the area, then the area as a whole when it has several.
         parts = [tract_row(in_sel)]
         if len(selected) > 1:
-            parts.append(group_row(label + " (total)", in_sel))
+            parts.append(group_row(label, in_sel))
         if inside:
             parts.append(group_row("Rest of Silver Spring", f"{in_ss} AND geoid NOT IN ({_quoted(selected)})"))
         else:
             parts.append(group_row("Silver Spring (all 19 areas)", in_ss))
+    return base + "\n" + "\nUNION ALL\n".join(parts)
+
+
+SUPPLY_MARK = re.compile(r"^[ \t]*--[ \t]*supply\b[ \t]*:?[ \t]*(.*)$", re.I | re.M)
+SUPPLY_LABEL = "Existing places of this kind per area"
+_NEW_STATEMENT = re.compile(r"^\s*(?:--|select\b|with\b)", re.I)
+
+
+def parse_supply(text):
+    """Find the model's '-- supply: <what>: SELECT geoid, name, source_url ...' line.
+
+    Returns (text without it, {"label": str, "listing_sql": str} or None).
+    The SELECT may run on over following lines, up to a blank line, a
+    comment line, or a line that starts a new query.
+    """
+    match = SUPPLY_MARK.search(text or "")
+    if not match:
+        return text, None
+    end = match.end()
+    lines = [match.group(1)]
+    for line in text[end:].split("\n")[1:]:
+        if not line.strip() or _NEW_STATEMENT.match(line):
+            break
+        lines.append(line)
+        end += len(line) + 1
+    rest = "\n".join(lines).strip().rstrip(";").strip()
+    found = re.search(r"(?is):\s*(select|with)\b", rest) or re.search(r"(?is)\b(select)\b", rest)
+    if not found:
+        return text, None
+    start = found.start(1)
+    label = rest[:start].strip().rstrip(":").strip() or "Matching listings"
+    cleaned = (text[:match.start()] + text[end:]).strip()
+    return cleaned, {"label": label[:120], "listing_sql": rest[start:].strip()}
+
+
+def supply_sql(listing_sql, label, selected=None, name=None, per=1000):
+    """Count the model's listings in the same areas as the profile, in code.
+
+    listing_sql returns one row per listing with geoid, name and source_url.
+    Rows: each asked-about tract, the area total when it has several, and
+    the benchmark ('Rest of Silver Spring', or Silver Spring when the area is
+    outside it); with no area, every Silver Spring area and Silver Spring.
+    Each row has residents (tract_data, the same tracts as the count), the
+    count, a rate per `per` residents and, for 25 or fewer, the names.
+    """
+    ss = list(SILVER_SPRING_TRACTS)
+    selected = [g for g in dict.fromkeys(selected or []) if re.fullmatch(r"\d{11}", g)]
+    inside = bool(selected) and set(selected) <= set(ss)
+    tracts = ss if not selected or inside else list(dict.fromkeys(ss + selected))
+    what = label.replace("'", "")
+    base = f"""WITH listing AS (
+  SELECT DISTINCT geoid, name, source_url FROM (
+{listing_sql}
+  ) WHERE geoid IS NOT NULL
+), tract AS (
+  SELECT geoid, tract_name, population_count, source_url FROM tract_data WHERE geoid IN ({_quoted(tracts)})
+)"""
+
+    def row(area, geoid, where):
+        inner = f"l.geoid IN (SELECT geoid FROM tract WHERE {where})"
+        return f"""SELECT {area} AS area, {geoid} AS geoid, '{what}' AS counted,
+  SUM(population_count) AS residents,
+  (SELECT COUNT(*) FROM listing l WHERE {inner}) AS listing_count,
+  ROUND({per}.0 * (SELECT COUNT(*) FROM listing l WHERE {inner}) / NULLIF(SUM(population_count), 0), 2) AS listings_per_{per}_residents,
+  (SELECT CASE WHEN COUNT(*) <= 25 THEN GROUP_CONCAT(name, '; ') END FROM listing l WHERE {inner}) AS listing_names,
+  COALESCE((SELECT MIN(source_url) FROM listing l WHERE {inner}), MIN(source_url)) AS source_url
+FROM tract WHERE {where}"""
+
+    def tract_rows(where):
+        # One row per tract, most listings first.
+        return [f"""SELECT * FROM (SELECT t.tract_name AS area, t.geoid AS geoid, '{what}' AS counted,
+  t.population_count AS residents,
+  (SELECT COUNT(*) FROM listing l WHERE l.geoid = t.geoid) AS listing_count,
+  ROUND({per}.0 * (SELECT COUNT(*) FROM listing l WHERE l.geoid = t.geoid) / NULLIF(t.population_count, 0), 2) AS listings_per_{per}_residents,
+  (SELECT CASE WHEN COUNT(*) <= 25 THEN GROUP_CONCAT(name, '; ') END FROM listing l WHERE l.geoid = t.geoid) AS listing_names,
+  COALESCE((SELECT MIN(source_url) FROM listing l WHERE l.geoid = t.geoid), t.source_url) AS source_url
+FROM tract t WHERE t.{where} ORDER BY listing_count DESC, t.geoid)"""]
+
+    in_ss = f"geoid IN ({_quoted(ss)})"
+    if not selected:
+        parts = tract_rows(in_ss) + [row("'Silver Spring (all 19 areas)'", "NULL", in_ss)]
+    else:
+        in_sel = f"geoid IN ({_quoted(selected)})"
+        area = (name or "Asked-about area").replace("'", "")
+        parts = tract_rows(in_sel)
+        if len(selected) > 1:
+            parts.append(row(repr(area), "NULL", in_sel))
+        if inside:
+            parts.append(row("'Rest of Silver Spring'", "NULL", f"{in_ss} AND geoid NOT IN ({_quoted(selected)})"))
+        else:
+            parts.append(row("'Silver Spring (all 19 areas)'", "NULL", in_ss))
     return base + "\n" + "\nUNION ALL\n".join(parts)
 
 
@@ -151,4 +242,11 @@ fair benchmark row ('Rest of Silver Spring' for an area inside Silver Spring, el
 Put the profile line after the main query. Your main query answers the specific part: existing
 competitors or similar places per area (per 1,000 or 10,000 residents), venues, rents, permits. Add a
 '-- evidence:' query only for a factor the profile does not cover (e.g. parking, rents, trend, crashes).
+SUPPLY LINE. When the specific part is existing competitors or similar places in the same areas as
+the profile, do not write that query yourself. Write one line and code counts them per profile area
+(the asked-about area and its benchmark, or every Silver Spring area), with residents, a rate per
+1,000 or 10,000 residents and the names:
+  -- supply: <what is counted>: SELECT geoid, name, source_url FROM businesses WHERE <filter>
+The SELECT returns one row per listing (any table with geoid, name and source_url columns works).
+With a supply line and a profile line, write no other main query.
 """.strip()
