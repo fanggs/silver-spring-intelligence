@@ -337,6 +337,23 @@ Code-written count sentences only name a count when the filter names it
 exactly (`osm_amenity = 'restaurant'`); a pattern filter goes to the answer
 step, so a count is never called "business listings".
 
+**Lookups with context, ties by margin of error (Nov 29).** A bare count
+("43 restaurants") does not say whether that is a lot. For a single listing
+count in an area, code splits the count's WHERE into its area filter and
+the rest, runs the supply query on the rest, and adds a sentence from those
+rows ("That is 4.02 per 1,000 residents, against 0.48 per 1,000 in the rest
+of Silver Spring"), only when the supply query recounts the area to the
+same number. Census place counts add their margin of error and share of
+residents, read from `place_data` by value when the query renamed the
+column. When returned rows carry Census margins of error,
+`answers/reliability.py` computes each derived rate's margin (Census
+proportion formula), tests differences at the 90% level, and tells the
+answer step in words which areas are statistically tied ("tied with 15
+other areas"), so a 10.0% vs 9.9% ranking is not called a clear highest.
+No model call added. Blind judge, same 32 answers: direct 4.53 -> 4.66,
+insight 3.44 -> 3.84, honest 3.75 -> 3.88, query 3.78 -> 3.97; mean time
+13.2 -> 12.7 s.
+
 **Timing.** `python -m evals.latency --label NAME --repeat 2` runs every
 eval question through the real pipeline and records each step's seconds and
 tokens (`evals/latency_questions.json` holds 36 held-out questions of every
