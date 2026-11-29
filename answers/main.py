@@ -512,7 +512,7 @@ def _answer_question(q: Question):
     sql, profile_request = area_profile.parse_profile(sql)
     sql, evidence_blocks = _evidence_blocks(sql)
     profile_area = _profile_area(question, profile_request)
-    supply_used = False
+    supply_used = supply_main = False
     if supply_request is not None:
         # Existing competitors per profile area, counted by code from the
         # model's listing SELECT (see area_profile.supply_sql). With no main
@@ -520,7 +520,7 @@ def _answer_question(q: Question):
         supply = _supply_sql(question, supply_request, profile_area)
         supply_used = bool(supply)
         if supply and not sql.strip():
-            sql = supply
+            sql, supply_main = supply, True
         elif supply:
             evidence_blocks = ([(area_profile.SUPPLY_LABEL + ": " + supply_request["label"], supply)]
                                + list(evidence_blocks))[:MAX_EVIDENCE]
@@ -576,7 +576,7 @@ def _answer_question(q: Question):
             evidence_blocks = evidence_blocks or [(label, _quote_when_column(block))
                                                   for label, block in repaired_evidence]
             profile_request = profile_request or repaired_profile
-            attempt, split_tried = 1, False
+            attempt, split_tried, supply_main = 1, False, False
 
     zero_records = False
     if not rows:
@@ -814,9 +814,11 @@ def _answer_question(q: Question):
                 # (map, chart, tables, sources) now, so the page shows it
                 # while the sentence is written. The preview has no summary:
                 # every number in it is a database value, as in the answer.
-                _progress("answer", preview=_result(
+                preview = _result(
                     question, executed_sql, rows, locations, listing_counts, evidence,
-                    [_no_tract_words(note) for note in notes], citable_sql, None, None, []))
+                    [_no_tract_words(note) for note in notes], citable_sql, None, None, [])
+                preview["headline"] = _supply_headline(supply_request, profile_area, rows) if supply_main else None
+                _progress("answer", preview=preview)
             else:
                 _progress("rewrite")
             try:
@@ -1151,6 +1153,52 @@ def _supply_sql(question, request, area):
         if per == 10000 or not any(rate is not None and rate < 0.1 for rate in rates):
             return sql
     return sql
+
+
+_BENCHMARKS = ("Rest of Silver Spring", "Silver Spring (all 19 areas)")
+
+
+def _supply_headline(request, area, rows):
+    """A one-line factual headline from the code-built supply rows, shown
+    while the full answer is written (the answer replaces it). Every number
+    is a value in the rows. None when the rows do not have the usual shape.
+    """
+    if not request or not rows:
+        return None
+    per = next((int(k.rsplit("_", 2)[-2]) for k in rows[0] if k.startswith("listings_per_")), None)
+    rate_key = f"listings_per_{per}_residents"
+    what = re.split(r"\s*[(,:]|\s+in\s+|\s+counted\b|\s+mapped\b", request["label"], maxsplit=1)[0].strip()
+    what = re.sub(r"\s+listings?$", "", what).strip()
+    if not per or not what or re.search(r"\d", what):
+        return None
+
+    def rate(row):
+        value = row.get(rate_key)
+        return None if value is None else f"{value:g}"
+    benchmark = next((r for r in rows if r.get("area") in _BENCHMARKS), None)
+    selected, name = area
+    if selected and name and benchmark:
+        own = next((r for r in rows if r.get("area") == name), None)
+        if own is None and len([r for r in rows if r.get("geoid")]) == 1:
+            own = next(r for r in rows if r.get("geoid"))
+        if own is None or rate(own) is None or rate(benchmark) is None:
+            return None
+        bench = "the rest of Silver Spring" if benchmark["area"] == _BENCHMARKS[0] else "Silver Spring overall"
+        count = own.get("listing_count")
+        return (f"{name}: {count:,} mapped listing{'s' if count != 1 else ''} for {what} "
+                f"({rate(own)} per {per:,} residents), against {rate(benchmark)} per {per:,} in {bench}.")
+    if not selected and benchmark:
+        areas = [r for r in _with_area_names([dict(r) for r in rows if r.get("geoid")]) if r.get(rate_key) is not None]
+        if not areas or rate(benchmark) is None:
+            return None
+        top = max(areas, key=lambda r: r[rate_key])
+        none = sum(1 for r in areas if not r.get("listing_count"))
+        if not top.get("listing_count"):
+            return f"No mapped listings for {what} in any Silver Spring area."
+        return (f"Silver Spring: {benchmark['listing_count']:,} mapped listings for {what} "
+                f"({rate(benchmark)} per {per:,} residents); most per resident in {top['area']} "
+                f"({rate(top)}); none mapped in {none:,} of {len(areas):,} areas.")
+    return None
 
 
 def _run_profile(question, request, area=None):

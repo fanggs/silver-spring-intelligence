@@ -215,3 +215,50 @@ class ZeroRecordsTests(unittest.TestCase):
                "WHERE category LIKE '%bowl%'")
         self.assertIsNone(main._single_listing_count("How many bowling alleys are there?", sql,
                                                      [{"listing_count": 0, "source_url": None}]))
+
+
+class SupplyHeadlineTests(unittest.TestCase):
+    """A code-written headline from the supply rows, shown before the answer (Nov 29)."""
+    FENTON = "SELECT geoid FROM places WHERE LOWER(name) = LOWER('Fenton Village')"
+
+    def rows(self, label, listing, area):
+        request = {"label": label, "listing_sql": listing}
+        rows, _ = main._run_query(main._supply_sql("q", request, area))
+        return request, rows
+
+    def test_one_area_against_the_rest_with_only_row_values(self):
+        area = main._profile_area("q", {"name": "Fenton Village", "area_sql": self.FENTON})
+        request, rows = self.rows("bookstores (osm_shop='books')",
+                                  "SELECT geoid, name, source_url FROM businesses WHERE osm_shop = 'books'", area)
+        headline = main._supply_headline(request, area, rows)
+        self.assertTrue(headline.startswith("Fenton Village: "))
+        self.assertIn("for bookstores", headline)
+        self.assertIn("the rest of Silver Spring", headline)
+        self.assertTrue(main._uses_returned_numbers(headline, rows, claims=False))
+
+    def test_every_area(self):
+        request, rows = self.rows("laundromats", "SELECT geoid, name, source_url FROM businesses "
+                                                 "WHERE category LIKE '%laundr%'", (None, None))
+        headline = main._supply_headline(request, (None, None), rows)
+        self.assertTrue(headline.startswith("Silver Spring: "))
+        self.assertIn("most per resident in", headline)
+
+    def test_a_label_with_digits_gives_no_headline(self):
+        request, rows = self.rows("top 5 shops", "SELECT geoid, name, source_url FROM businesses "
+                                                 "WHERE osm_shop = 'books'", (None, None))
+        self.assertIsNone(main._supply_headline(request, (None, None), rows))
+
+    def test_the_stream_preview_carries_it(self):
+        reply = ("-- supply: bookstores: SELECT geoid, name, source_url FROM businesses WHERE osm_shop = 'books'\n"
+                 f"-- profile: Fenton Village: {self.FENTON}")
+        replies = iter([reply, "Maybe: Fenton Village has 2 bookstore listings."])
+        events = []
+        token = main.progress_listener.set(events.append)
+        try:
+            with patch.object(main, "_ask_claude", side_effect=lambda *a, **k: next(replies)), \
+                 patch.object(main, "_log_gap"):
+                main._answer_question(main.Question(question="Should I open a bookstore in Fenton Village?"))
+        finally:
+            main.progress_listener.reset(token)
+        preview = next(e["preview"] for e in events if e.get("stage") == "answer")
+        self.assertTrue(preview["headline"].startswith("Fenton Village: 2 mapped listings for bookstores"))
