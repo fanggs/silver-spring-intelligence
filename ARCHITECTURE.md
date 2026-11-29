@@ -281,6 +281,40 @@ honest 3.58 -> 3.73, query 3.98 -> 4.06; decision questions insight
 3.17 -> 3.67. What's left on those questions is the answer step (~8-10 s)
 and the occasional number-check rewrite.
 
+**Supply line (Nov 29, `area_profile.supply_sql`).** After the profile, the
+decision questions were still the slow class (21 of 112 answers over 20 s,
+all of them decision or area-comparison questions), because the main query
+rebuilt the same comparison every time: the area and the rest of Silver
+Spring, residents, a count of the business type, a rate. Code now builds
+it. The model writes `-- supply: <what is counted>: SELECT geoid, name,
+source_url FROM ... WHERE <filter>` and code counts those listings in the
+profile's areas, with residents from the same tracts, a rate per 1,000
+(per 10,000 when one would round to 0) and the names (25 or fewer). It is
+the main query when the model writes no other. An area named only inside
+the profile SELECT ('Long Branch') labels the rows, so answers never say
+"the asked-about area". Answers using it must open with the verdict. On
+the 11 decision questions plus Yao's four, twice each: the query step for
+decision questions 13.6 s -> 4.4 s median; whole answers median 20.9 s ->
+13.0 s, slowest 35.6 s -> 17.6 s, over 20 s 19/32 -> 0/32. Blind Opus
+judge, same 32: direct 4.44 vs 4.34, insight 3.19 vs 3.19, honest 3.38 vs
+3.47, query 3.59 vs 3.50 (decision-only query 3.55 vs 3.20: the model's
+category filters vary between runs either way).
+
+**Query errors fixed in code (Nov 29).** Two kinds of SQLite error used to
+cost a second full model call (12-17 s): several whole queries written back
+to back without their `-- evidence:` lines (code now cuts them where SQLite
+itself accepts the part before the cut, first = main, rest = evidence), and
+the column `when` in community_crime / community_ped_struck, an SQL keyword
+(code quotes it where it is used as a value; the schema shows it as
+`"when"`). The number check also accepts "five-year estimate" (the survey's
+name) and a date window the query used ("last 12 months" for
+`'-12 months'`), as it already did for filtered years and ZIP codes.
+
+**Timing.** `python -m evals.latency --label NAME --repeat 2` runs every
+eval question through the real pipeline and records each step's seconds and
+tokens (`evals/latency_questions.json` holds 36 held-out questions of every
+kind). It makes real model calls: keep runs small.
+
 Context tables, built by `get_data/fetch_insights.py` and registered in
 `insight_sources` (same columns as `community_sources`, so the prompt
 describes them automatically; guidance in `answers/insight_context.py`):
@@ -334,6 +368,12 @@ but "one draft's numbers inside the other's" let a narrower draft drop part
 of the question (Bethesda in a Silver Spring vs Bethesda question), and with
 exact agreement required it fired on 4 of 28 questions, did not move the
 median, and dropped a caveat the usual path gave. Removed.
+
+**Racing identical model calls** (Nov 29): sending each call twice and
+taking the first reply cut answers over 20 s from 21 to 8 of 112, but the
+first copy to finish is the one that thought least. Fewer decision answers
+used the profile (18 -> 16 of 20), answers were shorter, and one answered
+Yao's female-residents question with the total population. Removed.
 
 **Pre-answering the page's example questions** made those five instant but
 nothing else; removed in favour of the general day-long cache.

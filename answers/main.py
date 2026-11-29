@@ -161,6 +161,7 @@ SQL_TIMEOUT, ANSWER_TIMEOUT = 40.0, 25.0
 REPAIR_DEADLINE, REWRITE_DEADLINE = 30.0, 30.0
 
 
+
 def _ask_claude(prompt: str, max_tokens: int = 700, *, effort: str | None = None,
                 cache_prefix: str | None = None, stage: str = "summary_model",
                 timeout: float = 60.0) -> str:
@@ -195,10 +196,14 @@ def _ask_claude(prompt: str, max_tokens: int = 700, *, effort: str | None = None
             messages=[{"role": "user", "content": content}],
             **options,
         )
+        return _reply_text(resp)
     finally:
         stages = stage_timings.get()
         if stages is not None:
             stages.append((stage, (time.perf_counter() - started) * 1000))
+
+
+def _reply_text(resp):
     if getattr(resp, "stop_reason", None) == "max_tokens":
         raise ModelTruncated("the model's response hit max_tokens and may be cut off")
     # The response can contain thinking blocks before the text block, so
@@ -503,15 +508,32 @@ def _answer_question(q: Question):
     # queries for the other factors a decision needs. Each is validated and
     # run exactly like the main one; the model never sees their numbers
     # until the database has produced them.
+    sql, supply_request = area_profile.parse_supply(sql)
     sql, profile_request = area_profile.parse_profile(sql)
     sql, evidence_blocks = _evidence_blocks(sql)
+    profile_area = _profile_area(question, profile_request)
+    supply_used = False
+    if supply_request is not None:
+        # Existing competitors per profile area, counted by code from the
+        # model's listing SELECT (see area_profile.supply_sql). With no main
+        # query of its own it is the main result; otherwise it is evidence.
+        supply = _supply_sql(question, supply_request, profile_area)
+        supply_used = bool(supply)
+        if supply and not sql.strip():
+            sql = supply
+        elif supply:
+            evidence_blocks = ([(area_profile.SUPPLY_LABEL + ": " + supply_request["label"], supply)]
+                               + list(evidence_blocks))[:MAX_EVIDENCE]
     if not sql.strip() and profile_request is not None and not evidence_blocks:
         # The profile was all the model asked for: it becomes the main result.
         sql, profile_request = area_profile.profile_sql(), None
 
     # 2. Validate and run it read-only against the real database.
     _progress("database")
-    for attempt in range(2):
+    sql = _quote_when_column(sql)
+    evidence_blocks = [(label, _quote_when_column(block)) for label, block in evidence_blocks]
+    attempt, split_tried = 0, False
+    while True:
         try:
             rows, executed_sql = _run_query(sql)
             break
@@ -519,6 +541,16 @@ def _answer_question(q: Question):
             _log_gap(question, "unsafe_query", str(exc), sql)
             return _cannot("I couldn't safely prepare an answer. Please rephrase the question; this does not mean the data is missing.", sql=sql)
         except sqlite3.Error as exc:
+            # Several whole queries written back to back, without their
+            # '-- evidence:' lines, are separated by code: the first is the
+            # main query, the rest are evidence. No second model call.
+            split = None if split_tried else _separate_statements(sql)
+            split_tried = True
+            if split:
+                _log_gap(question, "query_split_locally", str(exc), sql)
+                sql, extra = split
+                evidence_blocks = (list(evidence_blocks) + extra)[:MAX_EVIDENCE]
+                continue
             # A query that SQLite rejects (e.g. ORDER BY a name a UNION does
             # not have) gets one repair: the model sees the error and fixes
             # it. A second failure is reported as before.
@@ -540,8 +572,11 @@ def _answer_question(q: Question):
                 return _cannot()
             sql, repaired_profile = area_profile.parse_profile(sql)
             sql, repaired_evidence = _evidence_blocks(sql)
-            evidence_blocks = evidence_blocks or repaired_evidence
+            sql = _quote_when_column(sql)
+            evidence_blocks = evidence_blocks or [(label, _quote_when_column(block))
+                                                  for label, block in repaired_evidence]
             profile_request = profile_request or repaired_profile
+            attempt, split_tried = 1, False
 
     if not rows:
         _log_gap(question, "no_rows", None, executed_sql)
@@ -554,7 +589,7 @@ def _answer_question(q: Question):
 
     evidence = _run_evidence(question, evidence_blocks)
     if profile_request is not None:
-        evidence = _run_profile(question, profile_request) + evidence
+        evidence = _run_profile(question, profile_request, profile_area) + evidence
     evidence_sql = "\n".join(item["sql"] for item in evidence)
     notes = _answer_notes(executed_sql, rows, question)
     for item in evidence:
@@ -659,6 +694,10 @@ def _answer_question(q: Question):
                "1,000 residents overstates risk where many people work but few live (high jobs per "
                "1,000 residents): if you cite crime for such an area, say so. "
                if any(item["label"] == area_profile.PROFILE_LABEL for item in evidence) else "")
+            + ("The first words of your answer are the verdict itself, such as 'Yes', 'No', "
+               "'Probably', 'Probably not', 'Maybe' or the name of the area you recommend, followed by "
+               "the one-line reason; only then the figures. Never open with an area's figures. "
+               if supply_used else "")
             + ("Use plain text, under 120 words in total. Supporting evidence is given, so synthesise it: "
                "first a one-sentence direct answer or verdict; then 2-3 short sentences, each giving one "
                "finding that bears on the decision with its comparison (this area vs Silver Spring, the "
@@ -918,6 +957,69 @@ def _evidence_blocks(text):
     return main, blocks[:MAX_EVIDENCE]
 
 
+# Two community tables have a column named `when`, an SQL keyword, so it must
+# be written "when". The model often writes it bare, and SQLite rejects the
+# whole query, which used to cost a second full model call to repair. Code
+# quotes it instead: a bare `when` used as a value (followed by a comparison,
+# a comma, a closing bracket, AS ...) is the column; CASE WHEN <expression>
+# never is, because a condition follows that keyword.
+_WHEN_TABLES = re.compile(r"\b(?:community_crime|community_ped_struck)\b", re.I)
+_BARE_WHEN = re.compile(r"(?<![\"\w])(\.?)when\b(?=\s*(?:\)|,|>=|<=|<>|!=|=|<|>|\|\||\bIS\b|\bNOT\b|"
+                        r"\bBETWEEN\b|\bAS\b|\bLIKE\b|\bIN\b|\bAND\b|\bOR\b|\bASC\b|\bDESC\b|\bFROM\b|$))", re.I)
+
+
+def _quote_when_column(sql):
+    if not sql or not _WHEN_TABLES.search(sql):
+        return sql
+    return _BARE_WHEN.sub(lambda m: m.group(1) + '"when"', sql)
+
+
+_STATEMENT_START = re.compile(r"^[ \t]*(?:WITH|SELECT)\b", re.I | re.M)
+
+
+def _prepares(sql):
+    """True if SQLite accepts `sql` as one whole statement (nothing is run)."""
+    try:
+        with closing(sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)) as con:
+            con.execute("EXPLAIN " + sql)
+        return True
+    except sqlite3.Error:
+        return False
+
+
+def _separate_statements(sql):
+    """Several complete queries written one after another, without the
+    '-- evidence:' lines between them, as (main, [(label, query), ...]).
+
+    SQLite rejects the whole text ('syntax error near SELECT'), which used to
+    cost a second full model call. The text is cut only where SQLite itself
+    accepts the part before the cut as a complete statement, so a sub-SELECT
+    or the SELECT after a WITH is never split off. A part with no FROM is not
+    data and is dropped. Every part still goes through the guard before it
+    runs. None unless at least two queries come out.
+    """
+    sql = re.sub(r"```(?:sql)?", "", sql or "")
+    starts = [m.start() for m in _STATEMENT_START.finditer(sql)] + [len(sql)]
+    queries, begin, label = [], None, None
+    for start in starts:
+        if begin is None:
+            begin = start
+            continue
+        piece = sql[begin:start]
+        body = re.sub(r"(?m)^\s*--.*$", "", piece).strip().rstrip(";").strip()
+        if body and _prepares(body):
+            if re.search(r"\bFROM\b", body, re.I):
+                queries.append((label or "Supporting evidence", body))
+            comments = re.findall(r"^\s*--\s*(.+)$", piece, re.M)
+            label = comments[-1].strip()[:120] if comments else None
+            begin = start
+    if begin is not None and begin < len(sql):
+        return None                        # text left over that is not a query
+    if len(queries) < 2:
+        return None
+    return queries[0][1], queries[1:]
+
+
 def _run_evidence(question, blocks):
     found = []
     for label, block in blocks:
@@ -934,21 +1036,54 @@ def _run_evidence(question, blocks):
     return found
 
 
-def _run_profile(question, request):
-    """The standard neighborhood profile the model asked for with '-- profile'.
+def _profile_area(question, request):
+    """The asked-about area of a '-- profile:' line, as (tract geoids, name).
 
     The model names the area with a SELECT of its tract geoids; that query
-    goes through the same guard as any other. If it fails, the profile
-    covers all of Silver Spring rather than being dropped.
+    goes through the same guard as any other. With no area, or if it fails,
+    the result is (None, None): every Silver Spring area.
     """
-    selected = None
-    if request.get("area_sql"):
+    if not request or not request.get("area_sql"):
+        return None, None
+    try:
+        rows, _ = _run_query(request["area_sql"])
+    except (UnsafeQuery, sqlite3.Error) as exc:
+        _log_gap(question, "profile_area_error", str(exc), request["area_sql"])
+        return None, None
+    selected = [str(row.get("geoid")) for row in rows if row.get("geoid")] or None
+    # With no name before the SELECT, the place named in it labels the rows,
+    # so the answer can say "Long Branch", never "the asked-about area".
+    named = re.findall(r"'([^']{2,80})'", request["area_sql"])
+    name = request.get("name") or (named[0].strip("%").strip() if named else None)
+    return selected, (name or None) if selected else None
+
+
+def _supply_sql(question, request, area):
+    """The code-built supply query, with the rate unit chosen so no rate
+    rounds to 0 (per 1,000 residents, or per 10,000 when one would), or None
+    if the model's listing SELECT does not run."""
+    selected, name = area
+    for per in (1000, 10000):
+        sql = area_profile.supply_sql(request["listing_sql"], request["label"], selected, name, per)
         try:
-            rows, _ = _run_query(request["area_sql"])
-            selected = [str(row.get("geoid")) for row in rows if row.get("geoid")] or None
+            rows, _ = _run_query(sql)
         except (UnsafeQuery, sqlite3.Error) as exc:
-            _log_gap(question, "profile_area_error", str(exc), request["area_sql"])
-    sql = area_profile.profile_sql(selected, request.get("name") if selected else None)
+            _log_gap(question, "supply_error", str(exc), request["listing_sql"])
+            return None
+        rates = [row.get(f"listings_per_{per}_residents") for row in rows if row.get("listing_count")]
+        if per == 10000 or not any(rate is not None and rate < 0.1 for rate in rates):
+            return sql
+    return sql
+
+
+def _run_profile(question, request, area=None):
+    """The standard neighborhood profile the model asked for with '-- profile'.
+
+    If the area cannot be found, the profile covers all of Silver Spring
+    rather than being dropped.
+    """
+    selected, name = area if area is not None else _profile_area(question, request)
+    sql = area_profile.profile_sql(selected, name)
     try:
         rows, executed = _run_query(sql)
     except (UnsafeQuery, sqlite3.Error) as exc:
@@ -1929,6 +2064,7 @@ def _returned_numbers(rows):
 
 SCALE_FACTORS = {100.0, 1000.0, 10000.0, 100000.0}
 # "per 1,000 residents" names a unit, not a figure.
+_SURVEY_NAME = re.compile(r"\b(?:five|5|one|1)[- ]year\s+(?:ACS\s+)?(?:estimates?|survey|data|averages?|windows?|periods?)\b", re.I)
 _PER_SCALE = re.compile(r"\bper\s+(?:1,000|10,000|100,000|1000|10000|100000)\b", re.I)
 
 
@@ -2286,6 +2422,8 @@ def _uses_returned_numbers(answer, rows, sql=None, extra=(), missing=None, claim
             allowed.update(float(year) for year in re.findall(r"(?<!\d)((?:19|20)\d{2})(?=-\d{2}(?:-\d{2})?(?!\d))", literal))
             # ZIP codes the query filtered on name its scope, like a year.
             allowed.update(float(zip_code) for zip_code in re.findall(r"^(20[89]\d{2})$", literal.strip()))
+            # So does a date window ('-12 months'): "in the last 12 months".
+            allowed.update(float(n) for n in re.findall(r"^[+-]?(\d+) (?:days?|months?|years?)$", literal.strip(), re.I))
         # Numbers that define a measure the query used ("children under 5",
         # "65 and over", "30% or more of income on rent"): they come from the
         # schema and the Census labels, not from the model.
@@ -2300,7 +2438,8 @@ def _uses_returned_numbers(answer, rows, sql=None, extra=(), missing=None, claim
             # are evidence too. Exclude URLs/opaque IDs as numerical claims.
             if isinstance(value, str) and key not in {"source_url", "duplicate_source_url", "geoid", "source_tract_id", "business_id", "osm_id", "incident_id"}:
                 allowed.update(numbers(value))
-    unsupported = numbers(_PER_SCALE.sub("per", answer)) - allowed
+    # "five-year estimate" names the Census survey (ACS 5-Year), not a figure.
+    unsupported = numbers(_SURVEY_NAME.sub("survey", _PER_SCALE.sub("per", answer))) - allowed
     problems = [_format_calculated(n) for n in sorted(unsupported)]
     if claims:
         # A next step is advice on what to find out ("ask how busy foot
