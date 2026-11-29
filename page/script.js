@@ -1455,6 +1455,7 @@ function initAppPage() {
     // means it is starting up, and the page says so.
     const WAKING_AFTER_MS = 3000;
     const PENDING_SUMMARY = "Here is the data. Writing a short summary and checking every number against it…";
+    const PENDING_HEADLINE = "Writing the full answer and checking every number…";
     const ASK_STAGES = {
         waking: "Starting the server. It sleeps when no one has used it for a while, so this first answer can take up to a minute longer…",
         query: "Finding the right data…",
@@ -1682,7 +1683,13 @@ function initAppPage() {
                     // the map, chart and tables now. The preview carries no
                     // written answer, only what code built from the rows.
                     if (preview && typeof preview === "object" && Array.isArray(preview.rows)) {
-                        renderAnswer({ ...preview, summary: PENDING_SUMMARY, next_step: null });
+                        // A decision question's preview can carry a one-line
+                        // headline written by code from the rows: show it as
+                        // the first answer while the full one is written.
+                        const summary = preview.headline
+                            ? `${preview.headline} ${PENDING_HEADLINE}`
+                            : PENDING_SUMMARY;
+                        renderAnswer({ ...preview, summary, next_step: null });
                         ui.answer.classList.add("is-pending");
                         // Open the data so it is visible while waiting; the
                         // finished answer folds it away again as usual.

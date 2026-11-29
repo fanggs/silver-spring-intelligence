@@ -307,6 +307,14 @@ judge, same 32: direct 4.44 vs 4.34, insight 3.19 vs 3.19, honest 3.38 vs
 3.47, query 3.59 vs 3.50 (decision-only query 3.55 vs 3.20: the model's
 category filters vary between runs either way).
 
+**Headline first (Nov 29).** When the supply count is the main result, the
+data preview carries a one-line headline written by code from those rows
+("Fenton Village: 2 mapped listings for bookstores (1.87 per 10,000
+residents), against 0.14 per 10,000 in the rest of Silver Spring."). The
+page shows it as the answer until the full answer replaces it: a decision
+answer's first line at a median of 4.3 s, the full answer ~13 s. Every
+number in it is a row value.
+
 **Query errors fixed in code (Nov 29).** Two kinds of SQLite error used to
 cost a second full model call (12-17 s): several whole queries written back
 to back without their `-- evidence:` lines (code now cuts them where SQLite
@@ -395,6 +403,11 @@ but "one draft's numbers inside the other's" let a narrower draft drop part
 of the question (Bethesda in a Silver Spring vs Bethesda question), and with
 exact agreement required it fired on 4 of 28 questions, did not move the
 median, and dropped a caveat the usual path gave. Removed.
+
+**Compact rows for the writing step** (Nov 29): sending the rows as a
+table instead of indented JSON cut its input 23% but not its time (it
+thought slightly longer; 2 of 20 decision answers went over 20 s).
+Reverted. The writing step's time is its thinking, not its reading.
 
 **Racing identical model calls** (Nov 29): sending each call twice and
 taking the first reply cut answers over 20 s from 21 to 8 of 112, but the
