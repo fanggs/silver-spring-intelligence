@@ -317,6 +317,18 @@ the column `when` in community_crime / community_ped_struck, an SQL keyword
 name) and a date window the query used ("last 12 months" for
 `'-12 months'`), as it already did for filtered years and ZIP codes.
 
+**Zero is an answer (Nov 29).** A query that reads only record tables
+(businesses, community_*, county_* records) and returns no rows has found
+0 of them, so the answer says "no bowling alleys are in the data for
+Fenton Village (0)" with the source caveat, instead of "No data matched".
+Not for estimate tables (Census, jobs, rents): an empty lookup there is a
+filter that matched nothing, and "0 residents" would be a false figure.
+Every `SELECT geoid FROM places WHERE ...` in the query is run first; a
+place that matches nothing is named ("I couldn't find a place called X").
+Code-written count sentences only name a count when the filter names it
+exactly (`osm_amenity = 'restaurant'`); a pattern filter goes to the answer
+step, so a count is never called "business listings".
+
 **Timing.** `python -m evals.latency --label NAME --repeat 2` runs every
 eval question through the real pipeline and records each step's seconds and
 tokens (`evals/latency_questions.json` holds 36 held-out questions of every

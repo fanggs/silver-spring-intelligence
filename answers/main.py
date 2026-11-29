@@ -578,9 +578,22 @@ def _answer_question(q: Question):
             profile_request = profile_request or repaired_profile
             attempt, split_tried = 1, False
 
+    zero_records = False
     if not rows:
-        _log_gap(question, "no_rows", None, executed_sql)
-        return _cannot("No data matched that question.", sql=sql)
+        # A query over records (listings, crimes, permits) that finds none
+        # has answered the question: there are 0 in the data. Said only when
+        # every named place exists; an estimate table that returns nothing
+        # means a wrong filter, not 0, so it keeps the old message.
+        missing = _missing_places(executed_sql)
+        if missing:
+            _log_gap(question, "place_not_found", missing, executed_sql)
+            return _cannot(f"I couldn't find a place called {missing[0]} in the data. Try a nearby "
+                           "neighborhood or district name.", sql=sql)
+        if not _counts_records_only(executed_sql):
+            _log_gap(question, "no_rows", None, executed_sql)
+            return _cannot("No data matched that question.", sql=sql)
+        _log_gap(question, "zero_records", None, executed_sql)
+        rows, zero_records = [{"matching_records": 0}], True
 
     rows = _neutral_union_columns(rows, executed_sql)
     # Each listed place gets its street address and map location from
@@ -624,15 +637,15 @@ def _answer_question(q: Question):
     summary = None
     next_step = None
     calculations = []
-    if listing_counts and not evidence:
+    if listing_counts and not evidence and not zero_records:
         items = [f"{count:,} {label} listings" for label, count in listing_counts]
         totals = items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
         summary = f"OpenStreetMap shows {totals} in the selected area."
-    if summary is None and not evidence:
+    if summary is None and not evidence and not zero_records:
         summary = _place_count(question, executed_sql, rows)
-    if summary is None and not evidence:
+    if summary is None and not evidence and not zero_records:
         summary = _demographic_count(question, executed_sql, rows)
-    if summary is None and not evidence:
+    if summary is None and not evidence and not zero_records:
         summary = _single_listing_count(question, executed_sql, rows)
     if summary is None:
         answer_prompt = (
@@ -694,6 +707,12 @@ def _answer_question(q: Question):
                "1,000 residents overstates risk where many people work but few live (high jobs per "
                "1,000 residents): if you cite crime for such an area, say so. "
                if any(item["label"] == area_profile.PROFILE_LABEL for item in evidence) else "")
+            + ("The query found no matching records (matching_records is 0). It searched with "
+               f"these filter values: {_filter_words(executed_sql)}. Say plainly that none are in "
+               "the data for what was asked, in the area asked about, using 0 or 'no', and name "
+               "what was searched for in everyday words (bowling alleys, not '%bowl%'); say the "
+               "source can be incomplete, so this is not proof that none exist. "
+               if zero_records else "")
             + ("The first words of your answer are the verdict itself, such as 'Yes', 'No', "
                "'Probably', 'Probably not', 'Maybe' or the name of the area you recommend, followed by "
                "the one-line reason; only then the figures. Never open with an area's figures. "
@@ -1018,6 +1037,64 @@ def _separate_statements(sql):
     if len(queries) < 2:
         return None
     return queries[0][1], queries[1:]
+
+
+# Tables of individual records: no row back means 0 of them. Estimate tables
+# (Census, jobs, rents) are not here: an empty result there is a filter that
+# matched nothing, not a zero.
+_RECORD_TABLE = re.compile(r"^(?:businesses|place_locations|community_(?!tract_)\w+|county_(?!rental_survey)\w+)$")
+_TABLE_REF = re.compile(r"\b(?:FROM|JOIN)\s+\"?([A-Za-z_]\w*)\"?", re.I)
+_REAL_TABLES = None
+
+
+def _real_tables():
+    global _REAL_TABLES
+    if _REAL_TABLES is None:
+        with closing(sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)) as con:
+            _REAL_TABLES = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
+    return _REAL_TABLES
+
+
+def _counts_records_only(sql):
+    """True when every database table the query reads (other than places,
+    which only names the area) holds individual records, and nothing like
+    HAVING could have removed rows that exist."""
+    if not sql or re.search(r"\bHAVING\b", sql, re.I):
+        return False
+    tables = {t for t in _TABLE_REF.findall(sql) if t in _real_tables()} - {"places"}
+    return bool(tables) and all(_RECORD_TABLE.match(t) for t in tables)
+
+
+def _filter_words(sql):
+    """The text values a query filtered on (categories, names), for describing
+    an empty result. Tract ids are left out."""
+    words = [w for w in dict.fromkeys(re.findall(r"'([^']{2,60})'", sql or ""))
+             if not re.fullmatch(r"\d{5,}", w)]
+    return "; ".join(f"'{w}'" for w in words[:8]) or "(none)"
+
+
+def _missing_places(sql):
+    """Names in the query's place lookups (SELECT geoid FROM places WHERE ...)
+    that match no row, so an empty result is not mistaken for a zero."""
+    missing = []
+    for match in re.finditer(r"\(\s*SELECT\s+(?:DISTINCT\s+)?(?:\w+\.)?geoid\s+FROM\s+places\b", sql or "", re.I):
+        depth, end = 0, None
+        for index in range(match.start(), len(sql)):
+            depth += {"(": 1, ")": -1}.get(sql[index], 0)
+            if depth == 0:
+                end = index
+                break
+        if end is None:
+            continue
+        lookup = sql[match.start() + 1:end]
+        try:
+            found, _ = _run_query(lookup)
+        except (UnsafeQuery, sqlite3.Error):
+            continue
+        if not found:
+            names = re.findall(r"'([^']{2,80})'", lookup)
+            missing.append(names[0].strip("%") if names else "that area")
+    return missing
 
 
 def _run_evidence(question, blocks):
@@ -1398,7 +1475,12 @@ def _single_listing_count(question, sql, rows):
         # (osm_amenity = 'restaurant' -> "restaurant"), so 43 restaurants are
         # never described as 43 businesses. Only one exact filter qualifies.
         filters = re.findall(r"\b(?:osm_amenity|osm_shop|osm_leisure|osm_tourism|osm_office|osm_craft|category)\s*=\s*'([a-z_]+)'", sql, re.I)
-        label = filters[0].replace('_', ' ') if len(set(filters)) == 1 else 'business'
+        if len(set(filters)) != 1:
+            # A pattern filter (category LIKE '%bowl%') has no exact name in
+            # code; "0 mapped business listings" would not say what was
+            # counted, so the answer step writes this one.
+            return None
+        label = filters[0].replace('_', ' ')
     with sqlite3.connect(f'file:{DATABASE_PATH}?mode=ro', uri=True) as con:
         names = [r[0] for r in con.execute('SELECT DISTINCT name FROM places ORDER BY LENGTH(name) DESC')]
     name = next((n for n in names if n.lower() in question.lower()), None)

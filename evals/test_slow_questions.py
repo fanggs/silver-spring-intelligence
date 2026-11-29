@@ -169,3 +169,49 @@ class SupplyLineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZeroRecordsTests(unittest.TestCase):
+    """An empty result over records means 0, not 'No data matched' (Nov 29)."""
+    BOWLING = ("SELECT category, COUNT(*) AS listing_count, MIN(source_url) AS source_url FROM businesses "
+               "WHERE category LIKE '%bowl%' AND geoid IN (SELECT geoid FROM places WHERE "
+               "LOWER(name) = LOWER('Fenton Village')) GROUP BY category")
+
+    def ask(self, sql, answer="No bowling alleys are in the data for Fenton Village: 0 mapped listings."):
+        replies = iter([sql, answer])
+        prompts = []
+
+        def fake(prompt, **kwargs):
+            prompts.append(prompt)
+            return next(replies)
+        with patch.object(main, "_ask_claude", side_effect=fake), patch.object(main, "_log_gap"):
+            result = main._answer_question(main.Question(question="How many bowling alleys are in Fenton Village?"))
+        return result, prompts
+
+    def test_records_that_match_nothing_are_a_zero(self):
+        result, prompts = self.ask(self.BOWLING)
+        self.assertTrue(result["summary"].startswith("No bowling alleys"))
+        self.assertIn("matching_records is 0", prompts[-1])
+        self.assertIn("'%bowl%'", prompts[-1])
+
+    def test_an_empty_estimate_lookup_is_not_a_zero(self):
+        result, _ = self.ask("SELECT estimate, geoid FROM acs_measures WHERE measure = 'no_such_measure'")
+        self.assertIn("No data matched", result.get("answer") or "")
+
+    def test_a_place_that_does_not_exist_is_named(self):
+        sql = self.BOWLING.replace("Fenton Village", "Atlantis Heights")
+        result, _ = self.ask(sql)
+        self.assertIn("Atlantis Heights", result.get("answer") or "")
+
+    def test_helpers(self):
+        self.assertTrue(main._counts_records_only(self.BOWLING))
+        self.assertFalse(main._counts_records_only(
+            "SELECT COUNT(*) FROM businesses b JOIN tract_data t ON t.geoid = b.geoid"))
+        self.assertFalse(main._counts_records_only(self.BOWLING + " HAVING COUNT(*) > 2"))
+        self.assertEqual(main._missing_places(self.BOWLING), [])
+
+    def test_a_pattern_count_is_not_called_business_listings(self):
+        sql = ("SELECT COUNT(*) AS listing_count, MIN(source_url) AS source_url FROM businesses "
+               "WHERE category LIKE '%bowl%'")
+        self.assertIsNone(main._single_listing_count("How many bowling alleys are there?", sql,
+                                                     [{"listing_count": 0, "source_url": None}]))
