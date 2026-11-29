@@ -334,6 +334,14 @@ eval question through the real pipeline and records each step's seconds and
 tokens (`evals/latency_questions.json` holds 36 held-out questions of every
 kind). It makes real model calls: keep runs small.
 
+**Quality check without API cost.** `python -m evals.blind_pairs make
+BEFORE.json AFTER.json --name X` writes the two runs' answers as shuffled
+A/B pairs (`evals/runs/blind-X/pairs.md`, key kept apart); a Claude Code
+subagent reads only pairs.md and writes scores.json; `score --name X`
+unblinds. A judge must see the whole query: shown only the model's
+one-line supply filter, it scored decision queries 3.6 -> 3.05; shown what
+code builds around it, 3.7 -> 3.75 (Nov 29, same 32 answers).
+
 Context tables, built by `get_data/fetch_insights.py` and registered in
 `insight_sources` (same columns as `community_sources`, so the prompt
 describes them automatically; guidance in `answers/insight_context.py`):
