@@ -354,6 +354,21 @@ No model call added. Blind judge, same 32 answers: direct 4.53 -> 4.66,
 insight 3.44 -> 3.84, honest 3.75 -> 3.88, query 3.78 -> 3.97; mean time
 13.2 -> 12.7 s.
 
+**Verdicts that match the evidence (Nov 29).** With a supply count the
+answer step is told how strong a verdict the evidence allows ('Yes'/'No'
+only when two findings agree and none disagree; 'Maybe' when it rests on
+counts alone), that a high rate of existing places can mean an established
+market or more competition (say which, and what else supports it), and to
+tie each profile measure it cites to the decision. When the supply rows
+find almost nothing of the kind in all of Silver Spring, code adds a note
+that the category is under-mapped, so a 0 is not called a gap. Wording
+avoids "demand": the claim guard rightly rejects "strong demand", and the
+first draft of this prompt doubled rewrites (3 -> 6) until reworded (2).
+Blind judge, 32 answers: honest 3.75 -> 4.25, query 3.62 -> 3.69, insight
+3.56 -> 3.44, direct 4.53 -> 4.22; without two answers broken by unrelated
+failures (a rejected query, a trimmed verdict) honest 3.70 -> 4.37, direct
+4.53 -> 4.43. Mean time 13.0 s both.
+
 **Timing.** `python -m evals.latency --label NAME --repeat 2` runs every
 eval question through the real pipeline and records each step's seconds and
 tokens (`evals/latency_questions.json` holds 36 held-out questions of every
