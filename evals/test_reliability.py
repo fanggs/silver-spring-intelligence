@@ -79,6 +79,29 @@ class LookupBenchmark(unittest.TestCase):
         self.assertIsNone(main._listing_benchmark("How many restaurants are in Fenton Village?", self.SQL, wrong))
 
 
+def supply(area, geoid, count):
+    return {"area": area, "geoid": geoid, "listing_count": count}
+
+
+class SparseSupply(unittest.TestCase):
+    def test_none_mapped_anywhere_is_called_thin_data_not_a_gap(self):
+        rows = [supply("T1", "1", 0), supply("Wheaton", None, 0), supply("Silver Spring (all 19 areas)", None, 0)]
+        note = main._sparse_supply_note(rows)
+        self.assertIn("under-mapped", note)
+        self.assertNotRegex(note, r"\d")
+
+    def test_one_tract_area_and_rest_with_one_listing_is_thin(self):
+        self.assertIn("under-mapped", main._sparse_supply_note([supply("T1", "1", 0), supply("Rest of Silver Spring", None, 1)]))
+
+    def test_enough_listings_add_nothing(self):
+        rows = [supply("T1", "1", 2), supply("T2", "2", 1), supply("FV", None, 3), supply("Rest of Silver Spring", None, 1)]
+        self.assertEqual(main._sparse_supply_note(rows), "")
+
+    def test_listings_outside_silver_spring_count(self):
+        rows = [supply("T1", "1", 4), supply("Silver Spring (all 19 areas)", None, 0)]
+        self.assertEqual(main._sparse_supply_note(rows), "")
+
+
 class CensusCount(unittest.TestCase):
     def test_sex_count_gives_margin_and_share(self):
         sql = "SELECT female_count, female_margin_of_error, population_count FROM place_data WHERE geoid = '2472450'"

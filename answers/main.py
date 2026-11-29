@@ -711,7 +711,10 @@ def _answer_question(q: Question):
             "Do not add a next step to an ordinary lookup. "
             + ("The neighborhood profile is background for every kind of business: cite only the 2 "
                "measures from it that matter most for this question, never a run-down of its columns, "
-               "and open with a clear verdict (yes, no, or which area) before any figure. Crime per "
+               "and for each say in a few words how it bears on this decision (who the customers or "
+               "users are, whether they can reach or afford it); leave out a measure whose link you "
+               "cannot state, and never cite one that points against your verdict as support. "
+               "Open with a clear verdict (yes, no, or which area) before any figure. Crime per "
                "1,000 residents overstates risk where many people work but few live (high jobs per "
                "1,000 residents): if you cite crime for such an area, say so. "
                if any(item["label"] == area_profile.PROFILE_LABEL for item in evidence) else "")
@@ -724,6 +727,16 @@ def _answer_question(q: Question):
             + ("The first words of your answer are the verdict itself, such as 'Yes', 'No', "
                "'Probably', 'Probably not', 'Maybe' or the name of the area you recommend, followed by "
                "the one-line reason; only then the figures. Never open with an area's figures. "
+               "Match the verdict's strength to the evidence: 'Yes' or 'No' only when at least two "
+               "findings point the same way and none against; 'Probably' or 'Probably not' when they "
+               "lean one way; 'Maybe' when they are mixed or the case rests on listing counts alone. "
+               "A rate of existing places above the benchmark can mean an established market or more "
+               "competition, and one below can mean an opening or a thin market: say which reading you "
+               "lean to and which other finding supports it, or say the count alone cannot tell. "
+               "Never treat more existing places, by itself, as a reason a new one would succeed. "
+               + _sparse_supply_note(rows if supply_main else
+                                     next((item["rows"] for item in evidence
+                                           if item["label"].startswith(area_profile.SUPPLY_LABEL)), []))
                if supply_used else "")
             + ("Use plain text, under 120 words in total. Supporting evidence is given, so synthesise it: "
                "first a one-sentence direct answer or verdict; then 2-3 short sentences, each giving one "
@@ -1171,6 +1184,34 @@ def _supply_sql(question, request, area):
 
 
 _BENCHMARKS = ("Rest of Silver Spring", "Silver Spring (all 19 areas)")
+SPARSE_LISTINGS = 3
+
+
+def _sparse_supply_note(rows):
+    """A prompt note when the supply rows find almost none of this kind in all
+    of Silver Spring: then 0 in an area says the category is barely mapped,
+    not that there is a gap. Decided from the rows, never the question."""
+    rows = [r for r in rows or [] if isinstance(r, dict) and type(r.get("listing_count")) is int]
+    whole = next((r for r in rows if r.get("area") == _BENCHMARKS[1]), None)
+    rest = next((r for r in rows if r.get("area") == _BENCHMARKS[0]), None)
+    # The asked-about area is its group row, or its one tract row; with no
+    # area asked about there are only Silver Spring's tract rows.
+    groups = [r for r in rows if not r.get("geoid") and r.get("area") not in _BENCHMARKS]
+    tracts = [r for r in rows if r.get("geoid")]
+    own = sum(r["listing_count"] for r in (groups or (tracts if len(tracts) == 1 else [])))
+    if whole is not None:
+        # Silver Spring, plus an asked-about area outside it.
+        total = whole["listing_count"] + own
+    elif rest is not None:
+        total = rest["listing_count"] + own
+    else:
+        return ""
+    if total >= SPARSE_LISTINGS:
+        return ""
+    return ("Almost no listings of this kind are mapped in all of Silver Spring, so this category is "
+            "probably under-mapped in OpenStreetMap: do not call a zero a gap, an opening or a lack of "
+            "competition, and do not base the verdict on the count; say the map data is too thin to "
+            "judge existing supply. ")
 
 
 def _supply_headline(request, area, rows):
