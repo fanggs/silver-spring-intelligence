@@ -816,7 +816,12 @@ def _answer_question(q: Question):
             total_values = set(total_values) | breakdown_values
         # Small-area Census estimates have wide margins: code tests which
         # differences are real, so a 10.0% vs 9.9% "highest" is called a tie.
-        tie_text, tie_values = reliability.tie_facts(rows[:len(display_rows)],
+        try:
+            with closing(sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)) as con:
+                tie_rows = reliability.attach_margins(rows[:len(display_rows)], con)
+        except sqlite3.Error:
+            tie_rows = rows[:len(display_rows)]
+        tie_text, tie_values = reliability.tie_facts(tie_rows,
                                                      [reliability.label_of(r) for r in display_rows])
         if tie_text:
             answer_prompt += tie_text

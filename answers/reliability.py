@@ -10,7 +10,11 @@ squared margins). The answer step is then told which areas are
 statistically tied, in words; it never sees a computed margin as a number
 to repeat.
 
-Pure functions, no database access. Nothing here matches question text.
+The model often leaves margin-of-error columns out of its query, or names
+them so they cannot be paired. attach_margins() looks each returned
+estimate up in the Census tables by (geoid, value), so the check does not
+depend on the model's column choices. Everything else here is pure, and
+nothing here matches question text.
 """
 import math
 import re
@@ -109,6 +113,93 @@ def measured(rows):
             return [], None
         out.append((i, float(value), float(moe)))
     return out, column
+
+
+_WIDE_TABLES = ("tract_data", "place_data")
+
+
+def _lookup_columns(rows):
+    """Numeric columns that could be Census estimates (not rates, not margins)."""
+    first = rows[0]
+    out = []
+    for key in first:
+        lower = key.lower()
+        if lower == "geoid" or _RATE_WORDS.search(key) or any(lower.endswith(s) for s in _MOE_SUFFIXES):
+            continue
+        if all(_number(r.get(key)) is not None for r in rows):
+            out.append(key)
+    return out
+
+
+def _candidates(con, geoids, values):
+    """{(geoid, value): {source: moe}} from every Census table with margins."""
+    found = {}
+    marks = ",".join("?" * len(geoids))
+    vmarks = ",".join("?" * len(values))
+    for table, cols in (("acs_measures", "geography_type || '|' || acs_vintage || '|' || measure"),
+                        ("demographic_estimates", "geography_type || '|' || acs_vintage || '|' || measure")):
+        sql = (f"SELECT geoid, estimate, margin_of_error, '{table}|' || {cols} FROM {table} "
+               f"WHERE geoid IN ({marks}) AND estimate IN ({vmarks}) AND margin_of_error IS NOT NULL")
+        for geoid, est, moe, source in con.execute(sql, [*geoids, *values]):
+            found.setdefault((geoid, float(est)), {})[source] = float(moe)
+    for table in _WIDE_TABLES:
+        names = [r[1] for r in con.execute(f"PRAGMA table_info({table})")]
+        pairs = []
+        for name in names:
+            if name.endswith("_margin_of_error"):
+                base = name[: -len("_margin_of_error")]
+                if base + "_count" in names:
+                    pairs.append((base + "_count", name))
+        if not pairs:
+            continue
+        select = ", ".join(f"{a}, {b}" for a, b in pairs)
+        for row in con.execute(f"SELECT geoid, {select} FROM {table} WHERE geoid IN ({marks})", geoids):
+            for k, (a, _) in enumerate(pairs):
+                est, moe = row[1 + 2 * k], row[2 + 2 * k]
+                if est is not None and moe is not None:
+                    found.setdefault((row[0], float(est)), {})[f"{table}|{a}"] = float(moe)
+    return found
+
+
+def attach_margins(rows, con):
+    """Copies of rows with a margin of error added for each column the Census
+    tables confirm, matched by geoid and value. A column counts only when
+    one source (same table, geography, vintage and measure) holds every
+    row's value, so a coincidental match cannot pair a column. Margins the
+    model returned for those columns are replaced by the database's.
+    Rows are returned unchanged when nothing can be confirmed."""
+    rows = [r for r in rows if isinstance(r, dict)]
+    if len(rows) < 2 or not all(isinstance(r.get("geoid"), str) for r in rows):
+        return rows
+    columns = _lookup_columns(rows)
+    if not columns:
+        return rows
+    geoids = sorted({r["geoid"] for r in rows})
+    values = sorted({float(r[c]) for r in rows for c in columns})
+    found = _candidates(con, geoids, values)
+    margins = {}
+    for column in columns:
+        common = None
+        for r in rows:
+            sources = set(found.get((r["geoid"], float(r[column])), {}))
+            common = sources if common is None else common & sources
+            if not common:
+                break
+        if not common:
+            continue
+        per_row = [{found[(r["geoid"], float(r[column]))][s] for s in common} for r in rows]
+        if all(len(m) == 1 for m in per_row):  # every matching source agrees
+            margins[column] = [next(iter(m)) for m in per_row]
+    if not margins:
+        return rows
+    replaced = {moe for est, moe in estimate_pairs(rows[0]).items() if est in margins}
+    out = []
+    for i, r in enumerate(rows):
+        copy = {k: v for k, v in r.items() if k not in replaced}
+        for column, moes in margins.items():
+            copy[column + "_moe"] = moes[i]
+        out.append(copy)
+    return out
 
 
 def differs(a, b):
