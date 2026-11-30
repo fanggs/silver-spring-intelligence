@@ -826,6 +826,10 @@ def _answer_question(q: Question):
         if tie_text:
             answer_prompt += tie_text
             total_values = set(total_values) | tie_values
+        period_text, period_values = _period_note(executed_sql, rows)
+        if period_text:
+            answer_prompt += period_text
+            total_values = set(total_values) | period_values
         if set(_sql_geoids(executed_sql)) == set(SILVER_SPRING_GEOIDS):
             # Both models misread these as "tracts that may not be Silver
             # Spring", or picked the middle tract as the area's median.
@@ -895,6 +899,7 @@ def _answer_question(q: Question):
                        if not _uses_returned_numbers(s, citable_rows, citable_sql, allowed_extra)]
             _log_gap(question, "trimmed_answer" if summary else "no_verified_answer",
                      {"dropped_sentences": dropped, "calculations": calculations}, executed_sql)
+            summary = _restore_lead(last_sections[0], summary, rows, evidence)
             if summary and len(last_sections) == 2:
                 next_step = last_sections[1].strip() or None
         if summary is None:
@@ -1292,6 +1297,87 @@ def _display_precision(row):
 
 
 _DANGLING_START = re.compile(r"^(?:Those|These|They|Them|That|This|It|Its)\b")
+
+
+# ------------------------------------------------- periods and lost leads
+
+_ISO_DATE = re.compile(r"^((?:19|20)\d{2})-(\d{2})-(\d{2})")
+_DATE_FILTER = re.compile(r"(?:\bwhen\b\"?|\bdate\w*|\byear\w*|strftime\s*\([^)]*\))\s*(?:>=|>|<=|<|BETWEEN|=|IN)", re.I)
+PERIOD_NOTE_DAYS = 400
+
+
+def _period_note(sql, rows):
+    """(prompt text, numbers) telling the answer step what period a count of
+    dated records covers, when it is more than about a year. Read from the
+    dates the query returned or, when it returned none and did not filter by
+    date, from the source catalog. ("", set()) otherwise."""
+    from datetime import date
+    dates = []
+    for row in rows or []:
+        for key, value in row.items():
+            if isinstance(value, str) and re.search(r"earliest|latest|first|last|min|max|when|date", key, re.I):
+                m = _ISO_DATE.match(value)
+                if m:
+                    try:
+                        dates.append(date(*map(int, m.groups())))
+                    except ValueError:
+                        pass
+    if not dates and sql and not _DATE_FILTER.search(sql):
+        for source in catalog(DATABASE_PATH):
+            table = source.get("table_name") or ""
+            if source.get("first_record") and re.search(rf"\b{re.escape(table)}\b", sql):
+                try:
+                    dates += [date.fromisoformat(source["first_record"][:10]), date.fromisoformat(source["last_record"][:10])]
+                except (TypeError, ValueError):
+                    pass
+    if len(dates) < 2:
+        return "", set()
+    first, last = min(dates), max(dates)
+    days = (last - first).days
+    if days <= PERIOD_NOTE_DAYS:
+        if days < 28:
+            return "", set()
+        return (f" These counts cover dated records from {first.isoformat()} to {last.isoformat()}: say the "
+                "period when you give a count or rate from them (e.g. 'in the 12 months to November 2026')."), \
+            {float(first.year), float(last.year), 12.0}
+    years = round(days / 365.25)
+    text = (f" These counts cover dated records from {first.isoformat()} to {last.isoformat()}, about "
+            f"{years} years, not one year. Whenever you give a count or rate from them, say this period "
+            "(e.g. 'from 2017 to 2026'), and never present it as a yearly or recent figure.")
+    return text, {float(years), float(first.year), float(last.year)}
+
+
+_VERDICT = re.compile(r"^\s*(Yes|No|Probably not|Probably|Maybe|Likely|Unlikely)\b", re.I)
+
+
+def _restore_lead(draft, summary, rows, evidence=()):
+    """Put the recommended area back when trimming dropped the sentence that
+    named it. The number check may cut "Probably X: it has 0 pharmacies for
+    5,630 residents" for one figure, leaving an answer that never says where.
+    Code then opens with the verdict and the area name, both taken from the
+    draft and the area name also from the returned rows. No number is added."""
+    if not draft or not summary:
+        return summary
+    sentences = _split_sentences(draft)[:2]
+    verdict = next((m.group(1) for m in (_VERDICT.match(x) for x in sentences) if m), None)
+    if not verdict:
+        return summary
+    names = set()
+    for item_rows in [rows, *[item.get("rows") or [] for item in evidence]]:
+        for row in _with_area_names([dict(r) for r in item_rows if isinstance(r, dict)]):
+            for key in ("area", "area_name", "name", "tract_name", "geography_name"):
+                if isinstance(row.get(key), str) and len(row[key]) > 3:
+                    names.add(row[key].strip())
+    lead = " ".join(sentences)
+    named = sorted((n for n in names if n in lead and n not in summary
+                    and n not in _BENCHMARKS and not re.search(r"\d", n)), key=len, reverse=True)
+    if not named:
+        return summary
+    opening = f"{verdict[0].upper()}{verdict[1:]}: {named[0]}."
+    kept = _split_sentences(summary)
+    if kept and re.fullmatch(r"\s*(Yes|No|Probably not|Probably|Maybe|Likely|Unlikely)[.!]?\s*", kept[0], re.I):
+        kept = kept[1:]
+    return " ".join([opening, *kept])
 
 
 def _anchor_dangling_start(text, rows):

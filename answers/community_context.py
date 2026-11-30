@@ -106,7 +106,14 @@ def schema_context(path):
                     values = [r[0] for r in con.execute(f'SELECT "{key}" FROM "{table}" WHERE "{key}" IS NOT NULL GROUP BY "{key}" ORDER BY COUNT(*) DESC LIMIT 12')]
                     parts.append(key+' examples (not an exhaustive list): '+json.dumps(values))
             if source.get('first_record'):
-                parts.append('Dated records: '+source['first_record']+' through '+source['last_record']+'. Some rows may be undated.')
+                parts.append('Dated records: '+source['first_record']+' through '+source['last_record']+'. Some rows may be undated. '
+                             'For a count or rate, unless the question names a period or asks about change over time, '
+                             "count only the 12 months up to the last dated record (date >= date('"+source['last_record']+"', '-12 months')), "
+                             'and return the earliest and latest dates counted as earliest_record and latest_record.')
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='businesses'").fetchone():
+            kinds = con.execute('SELECT category, COUNT(*) FROM businesses GROUP BY category ORDER BY category').fetchall()
+            parts.append('Every businesses.category value (listings in the county): '
+                         + '; '.join(f'{k} {n}' for k, n in kinds))
         names = [r[0] for r in con.execute('SELECT DISTINCT name FROM places ORDER BY name')]
         parts.append('Known named places in places: '+json.dumps(names))
     parts.append(crime_definitions())

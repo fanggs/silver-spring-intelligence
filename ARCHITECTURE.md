@@ -375,6 +375,18 @@ Blind judge, 32 answers: honest 3.75 -> 4.25, query 3.62 -> 3.69, insight
 failures (a rejected query, a trimmed verdict) honest 3.70 -> 4.37, direct
 4.53 -> 4.43. Mean time 13.0 s both.
 
+**Periods, exact categories, kept leads (Nov 30).** Dated tables (crime,
+permits, crashes) default to the 12 months up to their last record unless
+the question names a period; `_period_note` tells the answer step the
+period the returned dates cover, and flags a span over about a year so a
+nine-year total is never read as yearly. The query prompt lists every
+`businesses.category` value and requires `category IN (...)` with exact
+values, never LIKE on a stem (bike-share docks are not bike shops; charity
+shops are not food pantries). When the number check trims the sentence that
+named the recommended area, `_restore_lead` reopens the answer with the
+draft's verdict and that area name (both checked against the rows), adding
+no number. No model call added.
+
 **Timing.** `python -m evals.latency --label NAME --repeat 2` runs every
 eval question through the real pipeline and records each step's seconds and
 tokens (`evals/latency_questions.json` holds 36 held-out questions of every

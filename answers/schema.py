@@ -49,8 +49,14 @@ TABLE businesses  -- named OpenStreetMap listings, including businesses and amen
   Exactly one osm_* type column is set per listing; category is that value with spaces.
   OpenStreetMap tags one kind of place several ways (a dance studio may be leisure='dance' or
   amenity='dancing_school'; a gym leisure='fitness_centre' or 'sports_centre'). When looking for a
-  kind of place, match category with LIKE on its stem (category LIKE '%danc%') rather than one
-  tag value, and say which categories were counted.
+  kind of place, pick from the full list of category values given below every value that IS that
+  kind of place, and filter with category IN ('...', '...'). Never match category or name with
+  LIKE: a stem pulls in different kinds of place ('%bicycl%' also counts bicycle rental docks,
+  which are not bike shops; '%school%' counts schools, which are not tutoring centres). A broader
+  or merely related kind does not count ('car' is car dealers, not car repair; 'charity' is charity
+  thrift shops; 'social facility' is shelters and care homes): when unsure a value is that kind,
+  leave it out. If no value is that kind of place, count none and say the map has no category
+  for it.
   duplicate_source_url TEXT, alternate OSM record when a matching node and area were merged
   address        TEXT
   latitude       REAL
