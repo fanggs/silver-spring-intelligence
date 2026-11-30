@@ -352,7 +352,13 @@ answer step in words which areas are statistically tied ("tied with 15
 other areas"), so a 10.0% vs 9.9% ranking is not called a clear highest.
 No model call added. Blind judge, same 32 answers: direct 4.53 -> 4.66,
 insight 3.44 -> 3.84, honest 3.75 -> 3.88, query 3.78 -> 3.97; mean time
-13.2 -> 12.7 s.
+13.2 -> 12.7 s. Since Nov 30 the check no longer depends on the model
+returning margin columns: `reliability.attach_margins` looks each returned
+estimate up in `acs_measures`, `demographic_estimates`, `tract_data` and
+`place_data` by (geoid, value), and pairs a column only when one source
+(table, geography, vintage, measure) holds every row's value. Margins the
+model returned for those columns are replaced by the database's. Business
+counts never match (checked across 40 categories).
 
 **Verdicts that match the evidence (Nov 29).** With a supply count the
 answer step is told how strong a verdict the evidence allows ('Yes'/'No'

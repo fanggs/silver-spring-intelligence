@@ -46,6 +46,51 @@ class MarginOfError(unittest.TestCase):
         self.assertEqual(reliability.measured(rows), ([], None))
 
 
+class MarginsFromTheDatabase(unittest.TestCase):
+    """The tie check finds margins itself, whatever columns the model chose."""
+    SQL = ("SELECT u.geoid, t.tract_name, u.estimate AS unemployed_count, l.estimate AS civilian_labor_force, "
+           "ROUND(100.0 * u.estimate / l.estimate, 2) AS unemployment_pct FROM acs_measures u "
+           "JOIN acs_measures l ON l.geoid = u.geoid AND l.geography_type = 'tract' AND l.measure = 'civilian_labor_force' "
+           "AND l.acs_vintage = u.acs_vintage JOIN tract_data t ON t.geoid = u.geoid "
+           "WHERE u.geography_type = 'tract' AND u.measure = 'unemployed' AND u.acs_vintage = 'ACS 2020-2024' "
+           "AND u.geoid IN ('24031701601', '24031702000', '24031702302', '24031702503')")
+
+    def lookup(self, rows):
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(f"file:{main.DATABASE_PATH}?mode=ro", uri=True)) as con:
+            return reliability.attach_margins(rows, con)
+
+    def test_rate_without_margin_columns_is_still_checked(self):
+        rows, _ = main._run_query(self.SQL)
+        self.assertEqual(reliability.tie_facts(rows), ("", set()))
+        text, _ = reliability.tie_facts(self.lookup(rows))
+        self.assertIn("checked by code for unemployment pct", text)
+
+    def test_misnamed_model_margin_is_replaced(self):
+        rows, _ = main._run_query(self.SQL)
+        for r in rows:
+            r["unemployed_moe"] = 1  # wrong value the model might have returned
+            r["labor_force_moe"] = 1  # cannot be paired with any column
+        out = self.lookup(rows)
+        self.assertNotIn("unemployed_moe", out[0])
+        self.assertIn("unemployed_count_moe", out[0])
+        self.assertIn("civilian_labor_force_moe", out[0])
+        _, column = reliability.measured(out)
+        self.assertEqual(column, "unemployment_pct")
+
+    def test_values_that_are_not_census_estimates_get_nothing(self):
+        rows, _ = main._run_query(self.SQL)
+        for i, r in enumerate(rows):
+            r["unemployed_count"] = 123456 + i
+        out = self.lookup(rows)
+        self.assertNotIn("unemployed_count_moe", out[0])
+
+    def test_rows_without_geoid_are_unchanged(self):
+        rows = [{"area": "A", "n": 5}, {"area": "B", "n": 6}]
+        self.assertEqual(self.lookup(rows), rows)
+
+
 class LookupBenchmark(unittest.TestCase):
     SQL = ("SELECT 'Restaurants' AS label, COUNT(*) AS listing_count, MIN(source_url) AS source_url "
            "FROM businesses WHERE osm_amenity = 'restaurant' AND geoid IN "
