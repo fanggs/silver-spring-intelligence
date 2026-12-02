@@ -742,7 +742,8 @@ html{scroll-behavior:auto;}
 .ask-mode-options input:checked + span { background: var(--forest); color: var(--paper); }
 .ask-mode-options input:focus-visible + span { outline: 2px solid var(--forest-light); outline-offset: 2px; }
 .ask-mode-options input:disabled + span { opacity: .5; cursor: wait; }
-.ask-mode-context { flex: 1 1 260px; min-width: 0; margin: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-mode-context { flex: 1 1 100%; min-width: 0; margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.ask-mode-context q { display: inline; padding: 2px 8px; border-radius: 6px; background: var(--paper-dark); color: var(--ink); font-weight: 600; quotes: none; }
 .answer-asked { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .answer-history-tag { display: inline-block; margin-right: 2px; padding: 1px 7px; border-radius: 999px; background: var(--paper-dark); color: var(--muted); font-size: 11px; font-weight: 700; vertical-align: 1px; }
 .answer-saved-again { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

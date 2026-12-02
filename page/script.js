@@ -1690,10 +1690,15 @@ function initAppPage() {
         box.hidden = thread.length === 0;
         const follow = askMode() === "follow";
         const last = thread.length ? thread[thread.length - 1].question : "";
-        element("askModeContext").textContent = !thread.length ? ""
-            : follow ? `Following up on: “${last}”`
-            : "Starts a fresh conversation.";
-        ui.question.placeholder = follow ? "Ask a follow-up, e.g. “What about Ellsworth?”" : "Ask about Silver Spring";
+        // The whole question being followed up, never cut off.
+        const context = element("askModeContext");
+        if (!thread.length) context.replaceChildren();
+        else if (follow) {
+            const quoted = document.createElement("q");
+            quoted.textContent = last;
+            context.replaceChildren("Following up on ", quoted);
+        } else context.replaceChildren("Your next question starts fresh, with no earlier context.");
+        ui.question.placeholder = follow ? "Ask a follow-up…" : "Ask about Silver Spring";
     }
 
     document.querySelectorAll('#askMode input[name="askMode"]').forEach(input => {
