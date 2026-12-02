@@ -1781,7 +1781,10 @@ function initAppPage() {
     function updateAskMode() {
         const continuing = thread.length > 0;
         element("askContinue").hidden = !continuing;
-        element("askContinueQuestion").textContent = continuing ? thread[thread.length - 1].question : "";
+        // The user's own words, exactly as typed. (A follow-up's stand-alone
+        // rewording is still what the API receives as context.)
+        const latest = conversation[conversation.length - 1];
+        element("askContinueQuestion").textContent = continuing && latest ? latest.question : "";
         element("questionExamples").hidden = continuing;
         ui.question.placeholder = continuing ? "Ask a follow-up…" : "Ask about Silver Spring";
     }
