@@ -416,6 +416,12 @@ turns. `python -m evals.follow_ups` runs the chains in
 `evals/follow_up_questions.json` (written before the feature): 10 of 10
 follow-ups restated correctly, mean 9.5 s.
 
+**Recent conversations card (Dec 2).** "Your recent conversations" is its
+own card (`#answerHistory`, grid area `history`): under the answer card in
+the left column on wide screens, with the pinned map spanning both rows;
+last, after the map, on one-column layouts. A Hide/Show link in its header
+folds it to the header; it opens on every page load.
+
 **Map under the open answer on narrow screens; hideable filters (Dec 2).**
 At 1100 px and below (one column), `placeMap()` moves the map panel into
 the open turn of the conversation, right under its answer, and back to its
