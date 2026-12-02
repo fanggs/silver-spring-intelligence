@@ -1857,9 +1857,28 @@ function initAppPage() {
         ui.question.placeholder = continuing ? "Ask a follow-up…" : "Ask about Silver Spring";
     }
 
+    // New question starts over: the conversation, the answer and the map
+    // selection are cleared (the conversation stays in history), the
+    // example questions come back, and the question box gets the focus.
     element("askNew").addEventListener("click", () => {
+        if (ui.askButton.disabled) return;
+        conversation = [];
+        focusIndex = -1;
+        threadId = null;
+        renderConversation();
+        ui.answer.classList.remove("is-pending");
+        showMessage("Ask a question to see a source-backed answer.");
+        activeGeoids = new Set();
+        highlightScope = "selection";
+        if (focusMarker && map) { map.removeLayer(focusMarker); focusMarker = null; }
+        updateHighlights();
+        refreshLegendForSelection();
+        drawAnswerRings([]);
         setAskMode("new");
-        ui.question.focus();
+        ui.question.value = "";
+        fitQuestionBox();
+        ui.form.scrollIntoView({ behavior: "auto", block: "start" });
+        ui.question.focus({ preventScroll: true });
     });
 
     // Past questions, kept only in this browser (localStorage): nothing is
