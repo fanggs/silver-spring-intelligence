@@ -419,8 +419,9 @@ follow-ups restated correctly, mean 9.5 s.
 **Thread layout (Dec 2).** A conversation reads as a numbered thread: a
 number per turn and a line joining them; turns after the first carry a
 "Follow-up" label; earlier turns are light (question, two lines of answer,
-"Show map and data"); the open turn's full answer sits in one outlined
-panel, which is the one the map shows. Opening an earlier turn expands it
+"Show full answer", shaded on hover); the open turn's full answer uses
+the panel's full width, like a one-question answer, and is the one the map
+shows. Opening an earlier turn expands it
 in place, so the order never moves. A one-question conversation shows no
 numbers or line.
 

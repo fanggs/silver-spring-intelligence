@@ -1738,7 +1738,7 @@ function initAppPage() {
                 text.textContent = answerTextOf(turn.payload);
                 const more = document.createElement("span");
                 more.className = "conversation-open";
-                more.textContent = "Show map and data";
+                more.textContent = "Show full answer";
                 card.append(turnHeader(turn.question, index > 0), text, more);
                 card.addEventListener("click", () => focusTurn(index));
                 item.appendChild(card);
