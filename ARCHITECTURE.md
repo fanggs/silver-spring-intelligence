@@ -387,6 +387,17 @@ named the recommended area, `_restore_lead` reopens the answer with the
 draft's verdict and that area name (both checked against the rows), adding
 no number. No model call added.
 
+**Past questions (Dec 1).** The page keeps each user's last 20 answers in
+their own browser (`localStorage`, key `civiclens.history.v1`) and lists the
+latest 5 under "Try a question". Clicking one redraws the saved answer
+instantly, with no model call, under a note that it is a saved copy and
+that asking again gets current data. Nothing is sent to or stored on the
+server, so there is no login and history does not follow a user to
+another device; Safari may clear it after about a week without a visit.
+Refusals and errors are not saved; asking the same question again moves it
+to the top. Syncing across devices would need sign-in and a persistent
+database (the free Render server's disk is wiped on every deploy).
+
 **Timing.** `python -m evals.latency --label NAME --repeat 2` runs every
 eval question through the real pipeline and records each step's seconds and
 tokens (`evals/latency_questions.json` holds 36 held-out questions of every

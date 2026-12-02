@@ -159,6 +159,7 @@ function initAppPage() {
     }
 
     function renderAnswer(payload) {
+        element("answerSavedNote").hidden = true;
         const summary = typeof payload?.summary === "string" ? payload.summary.trim() : "";
         const answer = summary || (typeof payload?.answer === "string" ? payload.answer.trim() : "");
         const allNotes = Array.isArray(payload?.notes) ? payload.notes.filter(note => typeof note === "string") : [];
@@ -1655,8 +1656,137 @@ function initAppPage() {
         element("answerLoading").hidden = !loading;
         element("answerHeading").textContent = loading ? "Looking for an answer…" : "What the data says";
         element("answerResult").closest("section.app-answer-panel").setAttribute("aria-busy", String(loading));
-        document.querySelectorAll("[data-question]").forEach(button => { button.disabled = loading; });
+        document.querySelectorAll("[data-question], .answer-history-open").forEach(button => { button.disabled = loading; });
     }
+
+    // Past questions, kept only in this browser (localStorage): nothing is
+    // sent or stored anywhere else. Each entry holds the whole answer as it
+    // was shown, so reopening it is instant and makes no model call. The
+    // numbers in it came from the database when it was asked; the page says
+    // it is a saved copy and that asking again gets the current data.
+    const HISTORY_KEY = "civiclens.history.v1";
+    const HISTORY_MAX = 20;
+    const HISTORY_SHOWN = 5;
+    let historyExpanded = false;
+
+    function historyKey(question) {
+        return question.trim().replace(/\s+/g, " ").toLowerCase();
+    }
+
+    function readHistory() {
+        try {
+            const items = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || "[]");
+            return Array.isArray(items)
+                ? items.filter(item => item && typeof item.question === "string" && item.payload && typeof item.at === "number")
+                : [];
+        } catch (error) {
+            return [];
+        }
+    }
+
+    function writeHistory(items) {
+        // A full browser store drops the oldest answers until the rest fit.
+        const kept = items.slice(0, HISTORY_MAX);
+        while (kept.length) {
+            try {
+                window.localStorage.setItem(HISTORY_KEY, JSON.stringify(kept));
+                return;
+            } catch (error) {
+                kept.pop();
+            }
+        }
+        try { window.localStorage.removeItem(HISTORY_KEY); } catch (error) { /* storage unavailable */ }
+    }
+
+    // Only real answers are kept: not refusals, errors or the demo.
+    function isSavable(payload) {
+        const text = typeof payload?.summary === "string" && payload.summary.trim()
+            ? payload.summary
+            : (typeof payload?.answer === "string" ? payload.answer : "");
+        return Boolean(text.trim()) && !payload.coverage;
+    }
+
+    function saveToHistory(question, payload) {
+        if (demoMode || !isSavable(payload)) return;
+        const key = historyKey(question);
+        const items = readHistory().filter(item => historyKey(item.question) !== key);
+        items.unshift({ question: question.trim().replace(/\s+/g, " "), at: Date.now(), payload });
+        writeHistory(items);
+        renderHistory();
+    }
+
+    function askedOn(at) {
+        const date = new Date(at);
+        const sameYear = date.getFullYear() === new Date().getFullYear();
+        return date.toLocaleDateString(undefined, sameYear
+            ? { month: "short", day: "numeric" }
+            : { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function openFromHistory(item) {
+        ui.question.value = item.question;
+        fitQuestionBox();
+        ui.answer.classList.remove("is-pending");
+        renderAnswer(item.payload);
+        const note = element("answerSavedNote");
+        note.textContent = `Saved answer from ${askedOn(item.at)}. Press Ask to get the latest data.`;
+        note.hidden = false;
+        const panel = element("answerHeading");
+        if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function removeFromHistory(item) {
+        writeHistory(readHistory().filter(entry => entry.at !== item.at));
+        renderHistory();
+    }
+
+    function renderHistory() {
+        const box = element("answerHistory");
+        const list = element("answerHistoryList");
+        const more = element("answerHistoryMore");
+        const items = readHistory();
+        list.replaceChildren();
+        box.hidden = items.length === 0;
+        if (!items.length) return;
+        const shown = historyExpanded ? items : items.slice(0, HISTORY_SHOWN);
+        shown.forEach(item => {
+            const row = document.createElement("li");
+            const open = document.createElement("button");
+            open.type = "button";
+            open.className = "answer-history-open";
+            const text = document.createElement("span");
+            text.className = "answer-history-question";
+            text.textContent = item.question;
+            const when = document.createElement("span");
+            when.className = "answer-history-date";
+            when.textContent = askedOn(item.at);
+            open.append(text, when);
+            open.addEventListener("click", () => openFromHistory(item));
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "answer-history-remove";
+            remove.setAttribute("aria-label", `Remove "${item.question}" from your history`);
+            remove.textContent = "×";
+            remove.addEventListener("click", () => removeFromHistory(item));
+            row.append(open, remove);
+            list.appendChild(row);
+        });
+        more.hidden = items.length <= HISTORY_SHOWN;
+        more.textContent = historyExpanded ? "Show fewer" : `Show all ${items.length}`;
+        more.setAttribute("aria-expanded", String(historyExpanded));
+    }
+
+    element("answerHistoryMore").addEventListener("click", () => {
+        historyExpanded = !historyExpanded;
+        renderHistory();
+    });
+    element("answerHistoryClear").addEventListener("click", () => {
+        if (!window.confirm("Clear your saved questions from this browser?")) return;
+        try { window.localStorage.removeItem(HISTORY_KEY); } catch (error) { /* storage unavailable */ }
+        historyExpanded = false;
+        renderHistory();
+    });
+    renderHistory();
 
     ui.form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -1705,6 +1835,7 @@ function initAppPage() {
                 });
                 ui.answer.classList.remove("is-pending");
                 renderAnswer(payload);
+                saveToHistory(question, payload);
             }
         } catch (error) {
             console.warn("CivicLens answer request failed:", error);
