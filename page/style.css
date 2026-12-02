@@ -797,10 +797,17 @@ html{scroll-behavior:auto;}
 @media (max-width: 1200px) {
     .question-examples-row { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row dense; }
 }
+.question-examples-row .q-short { display: none; }
+.question-examples-row .q-full, .question-examples-row .q-short { flex: 1 1 auto; min-width: 0; color: inherit; }
 @media (max-width: 760px) {
-    /* Phones: a compact list, every question fully visible, no swiping. */
-    .question-examples-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-    .question-examples-row button, .question-examples-row button.is-wide { grid-column: auto; min-height: 44px; padding: 9px 12px; font-size: 13px; align-items: center; }
+    /* Phones: one swipeable row of one-line chips with short labels (about
+       45 px instead of ~330); tapping still puts the full question in the
+       box. The next chip peeks in at the edge. */
+    .question-examples-row { display: flex; gap: 8px; overflow-x: auto; margin: 0 -4%; padding: 0 4% 4px; scroll-snap-type: x proximity; scroll-padding: 0 4%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .question-examples-row::-webkit-scrollbar { display: none; }
+    .question-examples-row button, .question-examples-row button.is-wide { flex: none; width: auto; min-height: 40px; padding: 0 14px; border-radius: 999px; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; scroll-snap-align: start; }
+    .question-examples-row .q-full { display: none; }
+    .question-examples-row .q-short { display: inline; }
 }
 
 /* Wide screens: the map stays on screen beside the answers, pinned just
