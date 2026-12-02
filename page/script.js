@@ -1692,11 +1692,21 @@ function initAppPage() {
         return summary || (typeof payload?.answer === "string" ? payload.answer.trim() : "");
     }
 
-    function turnHeader(question) {
-        // No "follow-up" labels: in a conversation the order says it.
-        const header = document.createElement("p");
+    // The question line of a turn. Inside a conversation, every question
+    // after the first is labelled a follow-up (the number and the line
+    // joining the turns show what it follows).
+    function turnHeader(question, followUp) {
+        const header = document.createElement("span");
         header.className = "conversation-question";
-        header.append(question);
+        if (followUp) {
+            const tag = document.createElement("span");
+            tag.className = "conversation-tag";
+            tag.textContent = "Follow-up";
+            header.append(tag);
+        }
+        const text = document.createElement("span");
+        text.textContent = question;
+        header.append(text);
         return header;
     }
 
@@ -1707,15 +1717,17 @@ function initAppPage() {
         const focus = element("answerFocus");
         element("answerHome").appendChild(focus);
         list.replaceChildren();
-        const showList = conversation.length > 0 || Boolean(pending);
-        list.hidden = !showList;
-        if (!showList) return;
+        const total = conversation.length + (pending ? 1 : 0);
+        list.hidden = total === 0;
+        // One question is just an answer: no numbers or connecting line.
+        list.classList.toggle("is-single", total === 1);
+        if (!total) return;
         conversation.forEach((turn, index) => {
             const item = document.createElement("li");
             const open = !pending && index === focusIndex;
             item.className = open ? "conversation-turn is-open" : "conversation-turn";
             if (open) {
-                item.append(turnHeader(turn.question), focus);
+                item.append(turnHeader(turn.question, index > 0), focus);
             } else {
                 const card = document.createElement("button");
                 card.type = "button";
@@ -1727,7 +1739,7 @@ function initAppPage() {
                 const more = document.createElement("span");
                 more.className = "conversation-open";
                 more.textContent = "Show map and data";
-                card.append(turnHeader(turn.question), text, more);
+                card.append(turnHeader(turn.question, index > 0), text, more);
                 card.addEventListener("click", () => focusTurn(index));
                 item.appendChild(card);
             }
@@ -1736,7 +1748,7 @@ function initAppPage() {
         if (pending) {
             const item = document.createElement("li");
             item.className = "conversation-turn is-open";
-            item.append(turnHeader(pending.question), focus);
+            item.append(turnHeader(pending.question, conversation.length > 0), focus);
             list.appendChild(item);
         }
     }

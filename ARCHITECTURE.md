@@ -416,6 +416,14 @@ turns. `python -m evals.follow_ups` runs the chains in
 `evals/follow_up_questions.json` (written before the feature): 10 of 10
 follow-ups restated correctly, mean 9.5 s.
 
+**Thread layout (Dec 2).** A conversation reads as a numbered thread: a
+number per turn and a line joining them; turns after the first carry a
+"Follow-up" label; earlier turns are light (question, two lines of answer,
+"Show map and data"); the open turn's full answer sits in one outlined
+panel, which is the one the map shows. Opening an earlier turn expands it
+in place, so the order never moves. A one-question conversation shows no
+numbers or line.
+
 **Simpler conversation controls (Dec 1, later).** The two-way Follow up /
 New question switch and the "Follow-up" tags were confusing, so: a fresh
 page shows only the question box with example questions as a horizontal
