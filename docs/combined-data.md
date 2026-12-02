@@ -99,6 +99,7 @@ keys, no model calls. It runs `python -m get_data.refresh`, which:
 
 | Data | Source | How fresh | What the refresh does |
 | --- | --- | --- | --- |
+| Primary business inventory | OpenStreetMap | Edited continuously by contributors; collected weekly | Fetches named shops and amenities, assigns them to stored county tract boundaries, deduplicates, and replaces the primary `businesses` inventory. Includes additions, changed listings, and removals. Empty/incomplete responses, duplicate IDs, validation failures, or loss of more than 20% of existing IDs keep the old inventory and flag manual review. A removed listing is not proof of closure. Partner inventories remain separate. |
 | Crime, building permits, pedestrian-struck dispatches | Montgomery County open data (dataMontgomery) | Updated daily by the county | Replaces the three `community_` tables for the same Silver Spring rectangle, only if every overlapping record still matches field for field (98%+), 98%+ of old records remain, and the newest date did not go backwards. All or nothing. |
 | Address, opening hours, website, phone | OpenStreetMap | Edited continuously by volunteers | Rebuilds `place_locations`. Building-derived addresses found earlier are kept when Overpass is down. |
 | Census (ACS 5-year) | Census Bureau | Once a year, usually December | Checks only. A new release changes headline numbers, so a person rebuilds with `get_data.build_database` and reviews the four test questions. |
@@ -110,7 +111,7 @@ needs a person (the county changed a field, a new Census release is out), that
 part keeps its old data and one "Data refresh needs attention" issue is opened
 or updated.
 
-Not refreshed automatically: the business list itself (new or closed places),
+Not refreshed automatically: partner business inventories,
 bus stops (the county last changed them in May 2025), stations, venues,
 parcels and county demographic metrics. No free source publishes bookings or
 live availability; the app shows mapped hours, website and phone instead, and

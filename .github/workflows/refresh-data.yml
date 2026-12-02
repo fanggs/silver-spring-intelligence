@@ -1,7 +1,8 @@
 # Weekly data refresh. Free: public repo minutes, public APIs, no model calls.
 #
 # Refreshes county records (crime, permits, pedestrian incidents) and place
-# details (address, hours, website, phone), checks for a new Census release,
+# inventory (new and removed OSM listings), details (address, hours, website,
+# phone), checks for a new Census release,
 # then validates the database and runs every test. Only if all of that
 # passes is the new database committed to main, which Render deploys.
 #

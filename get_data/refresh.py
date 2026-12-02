@@ -5,10 +5,12 @@ python -m get_data.refresh [--db PATH] [--summary FILE]
 1. County records (crime, building permits, pedestrian-struck dispatches)
    from Montgomery County open data, which updates daily. Replaced only if
    every check in refresh_county passes.
-2. Place details (street address, opening hours, website, phone) for every
+2. Primary OSM business inventory, including new and removed listings,
+   with suspicious losses held for manual review.
+3. Place details (street address, opening hours, website, phone) for every
    mapped place, from OpenStreetMap. The slow building-outline step runs for
    Silver Spring only and is skipped quickly if Overpass is down.
-3. Census: reports when a newer ACS 5-year release exists. Not applied
+4. Census: reports when a newer ACS 5-year release exists. Not applied
    automatically, because it changes headline numbers; a person rebuilds.
 
 Each step runs on its own; one failing never blocks the others, and a step
@@ -50,6 +52,18 @@ def run(db_path=DATABASE_PATH):
     except Exception as error:
         needs_attention = True
         lines.append(f"- Failed, county tables kept as before: `{type(error).__name__}: {error}`")
+        traceback.print_exc()
+
+    lines += ["", "### Business inventory (OpenStreetMap)"]
+    try:
+        from .refresh_businesses import refresh as refresh_businesses
+        report = refresh_businesses(db_path)
+        lines.append(f"- {report['before']:,} -> {report['after']:,} listings; "
+                     f"{report['added']:,} added, {report['removed']:,} removed. "
+                     "Removed from OSM inventory does not prove a business closed.")
+    except Exception as error:
+        needs_attention = True
+        lines.append(f"- Failed, business inventory kept as before: `{type(error).__name__}: {error}`")
         traceback.print_exc()
 
     lines += ["", "### Place details (OpenStreetMap: address, hours, website, phone)"]
