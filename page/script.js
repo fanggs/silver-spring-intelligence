@@ -1652,6 +1652,39 @@ function initAppPage() {
         }
     });
 
+    // Phones: the example row scrolls sideways. Hide the edge arrow once the
+    // end is reached, and nudge the row a few times after the page loads so
+    // it is clear there is more; stop as soon as the user touches it.
+    (function examplesScrollHint() {
+        const row = document.querySelector(".question-examples-row");
+        const scroller = document.querySelector(".question-examples-scroller");
+        if (!row || !scroller) return;
+        const updateEnd = () => scroller.classList.toggle("at-end",
+            row.scrollWidth - row.clientWidth - row.scrollLeft < 8);
+        row.addEventListener("scroll", updateEnd, { passive: true });
+        window.addEventListener("resize", updateEnd);
+        updateEnd();
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        let touched = false, nudges = 0;
+        const stop = () => { touched = true; row.classList.remove("is-nudging"); };
+        row.addEventListener("animationend", () => row.classList.remove("is-nudging"));
+        ["pointerdown", "touchstart", "wheel"].forEach(type => row.addEventListener(type, stop, { passive: true }));
+        function nudge() {
+            const visible = row.getBoundingClientRect().bottom > 0 && !element("questionExamples").hidden;
+            if (touched || nudges >= 3 || row.scrollWidth <= row.clientWidth) return;
+            if (visible && row.scrollLeft < 4) {
+                // A slide-and-back animation, not a scroll: the row snaps to
+                // its chips, so a small scroll would snap straight back.
+                nudges += 1;
+                row.classList.remove("is-nudging");
+                void row.offsetWidth;
+                row.classList.add("is-nudging");
+            }
+            window.setTimeout(nudge, 7000);
+        }
+        window.setTimeout(nudge, 1800);
+    })();
+
     document.querySelectorAll("[data-question]").forEach(button => {
         button.addEventListener("click", () => {
             ui.question.value = button.dataset.question;
