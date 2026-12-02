@@ -762,10 +762,20 @@ html{scroll-behavior:auto;}
 /* Elements laid out with display: flex/grid still obey the hidden attribute. */
 .conversation[hidden] { display: none; }
 
-/* Example questions: a horizontal row of cards under the question box. */
-.question-examples { display: block; max-width: 1130px; margin-top: 12px; }
+/* Example questions under the question box, as wide as the box and the
+   Ask button together. Wide screens: one row, the long question on a
+   double-width card. Medium: three columns. Phones: a compact list. */
+.question-examples { display: block; max-width: none; margin-top: 12px; }
 .question-examples[hidden] { display: none; }
 .question-examples-label { display: block; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
-.question-examples-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
-.question-examples-row button { flex: 0 0 auto; width: 230px; align-items: flex-start; scroll-snap-align: start; }
-@media (max-width: 760px) { .question-examples-row button { width: 78vw; max-width: 280px; } }
+.question-examples-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.question-examples-row button { min-height: 0; align-items: flex-start; padding: 12px 14px; }
+.question-examples-row button.is-wide { grid-column: span 2; }
+@media (max-width: 1200px) {
+    .question-examples-row { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row dense; }
+}
+@media (max-width: 760px) {
+    /* Phones: a compact list, every question fully visible, no swiping. */
+    .question-examples-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .question-examples-row button, .question-examples-row button.is-wide { grid-column: auto; min-height: 44px; padding: 9px 12px; font-size: 13px; align-items: center; }
+}
