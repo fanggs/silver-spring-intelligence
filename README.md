@@ -9,7 +9,8 @@ Census table it came from.
 
 Built at Bay Hacks 2026 for the UX University Challenge.
 
-- **Live site:** https://civiclens-pzpt.onrender.com
+- **Live site:** https://uxucivic.com (also https://civiclens-pzpt.onrender.com)
+- **Handoff guides for UX University:** [`docs/handoff/`](docs/handoff/README.md)
 - **Live API:** https://civiclens-api-ack0.onrender.com
   (`/health`, `/tracts`, `/businesses`, `/boundary`, `POST /ask`, `POST /ask/stream` (same answer, with live progress), `/docs`)
 - **Map:** `page/` — open `page/index.html`, or serve it with
