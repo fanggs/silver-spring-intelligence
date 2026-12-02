@@ -177,6 +177,7 @@ function initAppPage() {
         const sources = Array.isArray(payload?.sources) ? payload.sources : [];
 
         activeGeoids = new Set(highlights.map(String));
+        ensureTracts([...activeGeoids]);
         // "area" means the answer is about Silver Spring as a whole, not a
         // selection inside it, so the map shades it softly instead of
         // lighting 19 tracts up as if they were a result.
@@ -953,24 +954,8 @@ function initAppPage() {
     }
 
 
-    function drawTracts(geojson) {
-        if (!map) return;
-
-        if (geojson?.type !== "FeatureCollection" || !Array.isArray(geojson.features)) {
-            throw new Error("/tracts did not return a GeoJSON FeatureCollection.");
-        }
-
-        if (tractLayer) map.removeLayer(tractLayer);
-        tractLayersByGeoid.clear();
-
-        tractLayer = L.geoJSON(geojson, {
-            style: baseTractStyle,
-            // Clicks are handled once, on the map. Letting each layer claim
-            // its own means whichever happens to be on top wins, and the
-            // business dots sit on top of every tract.
-            interactive: false,
-
-            onEachFeature(feature, layer) {
+    // Index each drawn tract by geoid (for highlighting and popups).
+    function registerTract(feature, layer) {
                 const geoid = feature.properties?.geoid;
                 if (geoid === undefined || geoid === null) return;
 
@@ -992,6 +977,46 @@ function initAppPage() {
 
 
             }
+
+    // An answer about an area just outside Silver Spring highlights tracts
+    // the default map does not draw: fetch just those outlines and add them.
+    let extraTractLayer = null;
+    const extraTractsRequested = new Set();
+    async function ensureTracts(geoids) {
+        if (!map || demoMode) return;
+        const missing = geoids.map(String).filter(g => !tractLayersByGeoid.has(g) && !extraTractsRequested.has(g));
+        if (!missing.length) return;
+        missing.forEach(g => extraTractsRequested.add(g));
+        try {
+            const geojson = await requestJson(`/tracts?geoids=${missing.join(",")}`, {}, LAYER_TIMEOUT_MS);
+            if (geojson?.type !== "FeatureCollection" || !Array.isArray(geojson.features) || !geojson.features.length) return;
+            if (!extraTractLayer) extraTractLayer = L.layerGroup().addTo(map);
+            L.geoJSON(geojson, { style: baseTractStyle, interactive: false, onEachFeature: registerTract }).addTo(extraTractLayer);
+            updateHighlights({ keepView: false });
+        } catch (error) {
+            missing.forEach(g => extraTractsRequested.delete(g));
+            console.warn("CivicLens could not load the outline of an answer area:", error);
+        }
+    }
+
+    function drawTracts(geojson) {
+        if (!map) return;
+
+        if (geojson?.type !== "FeatureCollection" || !Array.isArray(geojson.features)) {
+            throw new Error("/tracts did not return a GeoJSON FeatureCollection.");
+        }
+
+        if (tractLayer) map.removeLayer(tractLayer);
+        tractLayersByGeoid.clear();
+
+        tractLayer = L.geoJSON(geojson, {
+            style: baseTractStyle,
+            // Clicks are handled once, on the map. Letting each layer claim
+            // its own means whichever happens to be on top wins, and the
+            // business dots sit on top of every tract.
+            interactive: false,
+
+            onEachFeature: registerTract
         }).addTo(map);
 
         updateHighlights();

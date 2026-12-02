@@ -113,8 +113,11 @@ def profile_sql(selected=None, name=None):
   SUM(stops) AS bus_stops,
   ROUND(1000.0 * SUM(crimes) / NULLIF({residents}, 0), 2) AS crime_incidents_last_12_months_per_1000_residents"""
 
-    def tract_row(where):
-        return f"SELECT {columns('tract_name', 'geoid', 'SUM(population)', 'MAX(median_household_income)')}\nFROM tract WHERE {where} GROUP BY geoid"
+    def tract_row(where, label=None):
+        # A one-tract area is labelled with the name the user asked about, not
+        # the tract (whose nearest neighbourhood name can be a different place).
+        area = repr(label) if label else "tract_name"
+        return f"SELECT {columns(area, 'geoid', 'SUM(population)', 'MAX(median_household_income)')}\nFROM tract WHERE {where} GROUP BY geoid"
 
     def group_row(label, where):
         # A median cannot be combined across areas, so group rows leave it empty.
@@ -127,7 +130,7 @@ def profile_sql(selected=None, name=None):
         in_sel = f"geoid IN ({_quoted(selected)})"
         label = (name or "Asked-about area").replace("'", "")
         # Each tract of the area, then the area as a whole when it has several.
-        parts = [tract_row(in_sel)]
+        parts = [tract_row(in_sel, label if name and len(selected) == 1 else None)]
         if len(selected) > 1:
             parts.append(group_row(label, in_sel))
         if inside:
@@ -202,9 +205,11 @@ def supply_sql(listing_sql, label, selected=None, name=None, per=1000):
   COALESCE((SELECT MIN(source_url) FROM listing l WHERE {inner}), MIN(source_url)) AS source_url
 FROM tract WHERE {where}"""
 
-    def tract_rows(where):
-        # One row per tract, most listings first.
-        return [f"""SELECT * FROM (SELECT t.tract_name AS area, t.geoid AS geoid, '{what}' AS counted,
+    def tract_rows(where, label=None):
+        # One row per tract, most listings first. A one-tract area is labelled
+        # with the name the user asked about, not the tract.
+        area_col = repr(label) if label else "t.tract_name"
+        return [f"""SELECT * FROM (SELECT {area_col} AS area, t.geoid AS geoid, '{what}' AS counted,
   t.population_count AS residents,
   (SELECT COUNT(*) FROM listing l WHERE l.geoid = t.geoid) AS listing_count,
   ROUND({per}.0 * (SELECT COUNT(*) FROM listing l WHERE l.geoid = t.geoid) / NULLIF(t.population_count, 0), 2) AS listings_per_{per}_residents,
@@ -218,7 +223,7 @@ FROM tract t WHERE t.{where} ORDER BY listing_count DESC, t.geoid)"""]
     else:
         in_sel = f"geoid IN ({_quoted(selected)})"
         area = (name or "Asked-about area").replace("'", "")
-        parts = tract_rows(in_sel)
+        parts = tract_rows(in_sel, area if name and len(selected) == 1 else None)
         if len(selected) > 1:
             parts.append(row(repr(area), "NULL", in_sel))
         if inside:
