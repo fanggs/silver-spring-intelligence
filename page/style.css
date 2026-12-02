@@ -797,3 +797,13 @@ html{scroll-behavior:auto;}
     .question-examples-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .question-examples-row button, .question-examples-row button.is-wide { grid-column: auto; min-height: 44px; padding: 9px 12px; font-size: 13px; align-items: center; }
 }
+
+/* Wide screens: the map stays on screen beside the answers, pinned just
+   below the menu bar, so a long conversation never scrolls it away. It is
+   capped to the screen height (the map shrinks a little on short screens,
+   anything left over scrolls inside the panel). */
+.conversation-turn, #answerHeading { scroll-margin-top: calc(var(--header-h, 78px) + 14px); }
+@media (min-width: 1101px) {
+    .app-map-panel { position: sticky; top: calc(var(--header-h, 78px) + 16px); max-height: calc(100vh - var(--header-h, 78px) - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+    .map-viewport .app-map-wrap { min-height: clamp(300px, calc(100vh - var(--header-h, 78px) - 250px), 560px); }
+}

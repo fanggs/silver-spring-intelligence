@@ -1710,6 +1710,28 @@ function initAppPage() {
         return header;
     }
 
+    // The menu bar stays at the top of the screen; CSS uses its height to pin
+    // the map just below it and to stop scrolled-to questions under it.
+    function syncHeaderHeight() {
+        const header = document.querySelector(".app-header");
+        if (header) document.documentElement.style.setProperty("--header-h", `${header.offsetHeight}px`);
+    }
+    syncHeaderHeight();
+    window.addEventListener("resize", syncHeaderHeight);
+
+    // Bring the open question (and its answer) to the top of the screen when
+    // it is out of view or low on it, so on wide screens it sits beside the
+    // pinned map. Nothing moves when it is already comfortably in view.
+    function revealOpenTurn() {
+        const target = element("answerFocus").closest("li.conversation-turn") || element("answerHeading");
+        if (!target) return;
+        const top = target.getBoundingClientRect().top;
+        const menu = document.querySelector(".app-header")?.offsetHeight || 0;
+        if (top >= menu + 4 && top <= window.innerHeight * 0.55) return;
+        const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    }
+
     // pending: the question being answered now, shown last with the live
     // progress and preview under it.
     function renderConversation(pending) {
@@ -1762,8 +1784,7 @@ function initAppPage() {
         renderConversation();
         ui.answer.classList.remove("is-pending");
         renderAnswer(conversation[index].payload);
-        const header = element("answerFocus").closest("li");
-        if (header && header.getBoundingClientRect().top < 0) header.scrollIntoView({ behavior: "smooth", block: "start" });
+        revealOpenTurn();
     }
 
     // Mid-conversation the next question continues it ("Continuing from
@@ -1910,8 +1931,7 @@ function initAppPage() {
         });
         note.replaceChildren(`Saved conversation from ${askedOn(newest.at)}. `, again, " for the latest data.");
         note.hidden = false;
-        const panel = element("answerHeading");
-        if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        revealOpenTurn();
     }
 
     function removeFromHistory(turns) {
@@ -1999,6 +2019,7 @@ function initAppPage() {
                 }
                 focusIndex = -1;
                 renderConversation({ question, followUp: Boolean(context) });
+                revealOpenTurn();
                 const payload = await askQuestion(question, (stage, preview) => {
                     // The data is back before the sentence is written: show
                     // the map, chart and tables now. The preview carries no
@@ -2033,6 +2054,7 @@ function initAppPage() {
                                         payload, followUp: Boolean(context) });
                     focusIndex = conversation.length - 1;
                     renderConversation();
+                    revealOpenTurn();
                     ui.question.value = "";
                     fitQuestionBox();
                     setAskMode("follow");

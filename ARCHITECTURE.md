@@ -416,6 +416,15 @@ turns. `python -m evals.follow_ups` runs the chains in
 `evals/follow_up_questions.json` (written before the feature): 10 of 10
 follow-ups restated correctly, mean 9.5 s.
 
+**Map pinned beside the answers (Dec 2).** On screens wide enough for the
+two columns (over 1100 px), the map panel is `position: sticky` just below
+the sticky menu bar and capped to the screen height, so a long conversation
+never scrolls it away. When a new answer arrives, or a question in the
+thread is opened, the page scrolls that question to just under the menu if
+it is off screen or low on it, which puts it beside the map. The menu's
+height is measured into `--header-h` (it is taller on phones). Narrower
+screens stack the map below as before and only get the scrolling.
+
 **Thread layout (Dec 2).** A conversation reads as a numbered thread: a
 number per turn and a line joining them; turns after the first carry a
 "Follow-up" label; earlier turns are light (question, two lines of answer,
