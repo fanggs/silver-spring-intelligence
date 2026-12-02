@@ -25,7 +25,12 @@ The page's files are cached by the browser. When you change `style.css` or
 
 ## Change the API key
 
-The API needs one secret: `ANTHROPIC_API_KEY`.
+Today the API needs one secret: `ANTHROPIC_API_KEY`. After the switch to
+GPT on Azure ([azure.md](azure.md)) the Azure OpenAI settings go here
+instead, the same way.
+
+To replace the Claude key (for example as a stopgap if the current credit
+runs out before the Azure switch):
 
 1. Create a key at [console.anthropic.com](https://console.anthropic.com)
    under UXU's own organization, and add billing and a spend limit.
