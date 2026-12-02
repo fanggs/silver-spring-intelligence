@@ -1213,6 +1213,11 @@ function initAppPage() {
 
 
     function drawBusinesses(payload) {
+        if (Array.isArray(payload)) {
+            payload.forEach(point => {
+                if (point && point.name_shared && typeof point.name === "string") sharedPlaceNames.add(point.name.trim().toLowerCase());
+            });
+        }
     if (!map) return;
 
     const points = Array.isArray(payload) ? payload : payload?.businesses;
@@ -1321,8 +1326,38 @@ function initAppPage() {
             .map(rule => rule.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, day => days[day]).replace(/,(?=\S)/g, ", "));
     }
 
-    // Address line, where it came from, and outbound map links. Google Maps
-    // opens at the exact coordinates (a plain link: no API key, no cost).
+    // The Google Maps link opens the place's own listing, not a bare point.
+    // With a street address it searches "name, address", which picks out
+    // that branch (the McDonald's on Colesville Road, not another one).
+    // Without one, a unique name is searched in Silver Spring; a shared one
+    // (a chain branch) by name alone. Checked on 13 random places (Dec 2):
+    // 10 opened their own listing 3-16 m from the dot, 2 a short list around
+    // the dot with the right place first, and 1 (a firm Google lists at a
+    // newer address) its listing elsewhere. A plain link: no API key.
+    // Names used by more than one place in the county (from /businesses).
+    const sharedPlaceNames = new Set();
+
+    function googleMapsUrl(place) {
+        const name = typeof place.name === "string" ? place.name.trim() : "";
+        const lat = Number(place.latitude), lng = Number(place.longitude);
+        // Every search is anchored on the dot, so Google looks there first and
+        // the map opens on the right spot even when it shows a short list.
+        const near = (text, zoom) => `https://www.google.com/maps/search/${encodeURIComponent(text)}/@${lat},${lng},${zoom}z`;
+        if (name && place.address) {
+            // Some addresses have no town ("8525 Georgia Avenue"): Georgia
+            // Avenue also runs through Washington, so add it.
+            const address = /\b(MD|Maryland)\b/i.test(place.address) ? place.address : `${place.address}, Silver Spring, MD`;
+            return near(`${name}, ${address}`, 18);
+        }
+        const shared = place.name_shared === true || sharedPlaceNames.has(name.toLowerCase());
+        if (name && !shared) return near(`${name}, Silver Spring, MD`, 18);
+        // A chain branch or shared name with no address: the name alone,
+        // around the dot, so the nearest match is the one shown first.
+        if (name) return near(name, 19);
+        return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+    }
+
+    // Address line, where it came from, and outbound map links.
     function placeFacts(place) {
         const facts = [];
         const address = document.createElement("div");
@@ -1371,7 +1406,7 @@ function initAppPage() {
             const links = document.createElement("div");
             links.className = "popup-links";
             const google = document.createElement("a");
-            google.href = `https://www.google.com/maps/search/?api=1&query=${place.latitude},${place.longitude}`;
+            google.href = googleMapsUrl(place);
             google.target = "_blank";
             google.rel = "noopener noreferrer";
             google.textContent = "Open in Google Maps";

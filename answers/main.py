@@ -453,12 +453,31 @@ def businesses(limit: int = 10000, scope: str = "silver-spring"):
     points = [dict(r) for r in rows]
     # Street address for the map popup, from place_locations (OpenStreetMap).
     lookup = _place_lookup(point["source_url"] for point in points)
+    shared = _shared_names()
     for point in points:
         place = lookup.get(_osm_ref(point["source_url"]))
         for key in ("address", "address_basis", "opening_hours", "website", "phone"):
             point[key] = place.get(key) if place else None
+        # A name used by more than one place in the county (a chain branch,
+        # a bike-share dock): the page's Google Maps link then searches near
+        # the dot instead of by name alone.
+        point["name_shared"] = (point.get("name") or "").strip().lower() in shared
     # Returns a plain array so the map can iterate it directly.
     return points
+
+
+_SHARED_NAMES = None
+
+
+def _shared_names():
+    """Lower-cased business names that occur more than once in the county."""
+    global _SHARED_NAMES
+    if _SHARED_NAMES is None:
+        with closing(sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)) as con:
+            _SHARED_NAMES = {name for (name,) in con.execute(
+                "SELECT LOWER(TRIM(name)) FROM businesses WHERE name IS NOT NULL "
+                "GROUP BY LOWER(TRIM(name)) HAVING COUNT(*) > 1")}
+    return _SHARED_NAMES
 
 
 @app.post("/ask")
