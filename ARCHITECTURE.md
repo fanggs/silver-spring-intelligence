@@ -224,6 +224,19 @@ replacing the output. See [the data pipeline](get_data/README.md).
 3. a place named in the question, matched longest-name-first
 4. fall back to all 19 Silver Spring tracts
 
+### Ringed places (`listing_details`, Dec 2)
+
+The places an answer counted are listed under it and ringed on the map.
+`_listing_details` re-runs the count's own filter to list them, for three
+shapes of query: one `COUNT(*)` ("43 restaurants"), a grouped `COUNT(*)`
+("5 bars, 8 cafés": the list must equal the sum of the groups), and the
+code-built supply query behind decision answers ("Should I open a
+bookstore…": the listing SELECT limited to the asked-about tracts, which must
+recount to their `listing_count`). If the recount differs, nothing is ringed,
+so a ring never marks a place the answer did not count. Rings are yellow
+(`#ffd21f`) with a dark outline, a colour no dot or shading uses, and pulse
+three times when drawn (not with reduced motion).
+
 ## Yearly trend chart
 
 When the returned rows are one count per calendar year (a `year` column,

@@ -1939,28 +1939,34 @@ MAX_LISTED_PLACES = 60
 
 
 def _listing_details(sql, rows=None):
-    """Expose the records behind a simple count, using the count's own filter.
+    """Expose the records behind a count, using the count's own filter.
 
     "How many restaurants are in Fenton Village?" returns one number. The
     same WHERE clause, run again, lists the places that number counted, so
-    the page can name them and ring them on the map. Only a single,
-    ungrouped COUNT(*) over businesses or venues qualifies: anything else
-    (COUNT(DISTINCT), GROUP BY, JOIN, UNION, several counts) could list a
-    different set than the figure on screen.
+    the page can name them and ring them on the map. A single COUNT(*) over
+    businesses or venues qualifies, ungrouped or grouped ("cafes and bars":
+    one count per kind, and the list must add up to their sum). Anything
+    else (COUNT(DISTINCT), JOIN, UNION, HAVING, several counts) could list a
+    different set than the figures on screen. A code-built supply query
+    (decision questions) is handled by _supply_listing_details.
     """
+    supply = _supply_listing_details(sql, rows)
+    if supply is not None:
+        return supply
     text = sql.strip().rstrip(';')
     if (len(re.findall(r'\bCOUNT\s*\(', text, re.I)) != 1
             or not re.search(r'\bCOUNT\s*\(\s*\*\s*\)', text, re.I)
             or not re.match(r'^SELECT\b', text, re.I)
             or re.search(r'\bCOUNT\s*\(\s*DISTINCT\b', text, re.I)
-            or re.search(r'\b(?:join|union|group\s+by|having)\b', text, re.I)):
+            or re.search(r'\b(?:join|union|having)\b', text, re.I)):
         return None
+    grouped = bool(re.search(r'\bgroup\s+by\b', text, re.I))
     match = re.search(r'\bFROM\s+(businesses|community_venues)(?:\s+(?:AS\s+)?(?!WHERE\b)(\w+))?\s+WHERE\s+(.+)',
                       text, re.I | re.S)
     if not match or len(re.findall(r'\bFROM\b', text[:match.start()], re.I)):
         return None
     table, alias = match[1].lower(), match[2] or ''
-    where = re.sub(r'\s+(?:ORDER\s+BY|LIMIT)\b.*$', '', match[3], flags=re.I | re.S)
+    where = re.sub(r'\s+(?:GROUP\s+BY|ORDER\s+BY|LIMIT)\b.*$', '', match[3], flags=re.I | re.S)
     extra = ', website AS venue_website' if table == 'community_venues' else ''
     try:
         records, _ = _run_query(f'SELECT name, category, geoid, source_url, latitude, longitude{extra} FROM {table} {alias} WHERE ' + where, max_rows=201)
@@ -1968,10 +1974,25 @@ def _listing_details(sql, rows=None):
         return None
     # The list must be the set the answer counted. If the returned count
     # and the re-run disagree, show nothing rather than a different set.
-    counts = [value for key, value in (rows[0].items() if rows and len(rows) == 1 else ())
-              if type(value) is int and (key == 'count' or key.endswith('_count'))]
-    if len(counts) == 1 and len(records) <= 200 and len(records) != counts[0]:
-        return None
+    if grouped:
+        # Every group's count must be there, and the list must be their sum:
+        # a LIMIT or a filtered-out group would leave the two apart.
+        per_row = [[value for key, value in row.items()
+                    if type(value) is int and (key == 'count' or key.endswith('_count'))] for row in rows or ()]
+        if not per_row or any(len(counts) != 1 for counts in per_row):
+            return None
+        if len(records) != sum(counts[0] for counts in per_row):
+            return None
+    else:
+        counts = [value for key, value in (rows[0].items() if rows and len(rows) == 1 else ())
+                  if type(value) is int and (key == 'count' or key.endswith('_count'))]
+        if len(counts) == 1 and len(records) <= 200 and len(records) != counts[0]:
+            return None
+    return _with_place_details(records)
+
+
+def _with_place_details(records):
+    """Address, hours, website and phone for each record, then the shape the page reads."""
     lookup = _place_lookup(record.get('source_url') for record in records[:200])
     for record in records[:200]:
         place = lookup.get(_osm_ref(record.get('source_url')))
@@ -1981,6 +2002,62 @@ def _listing_details(sql, rows=None):
         if not record.get('website') and venue_website:
             record['website'] = venue_website
     return {'rows': records[:200], 'truncated': len(records) > 200}
+
+
+# The listing step of area_profile.supply_sql, exactly as that code writes it.
+_SUPPLY_LISTING = re.compile(
+    r"^WITH listing AS \(\n  SELECT DISTINCT geoid, name, source_url FROM \(\n(?P<listing>.+?)\n  \) "
+    r"WHERE geoid IS NOT NULL\n\), tract AS \(", re.S)
+
+
+def _supply_listing_details(sql, rows):
+    """The places a decision answer counted, for the answer's own area.
+
+    "Should I open a bookstore in Fenton Village?" runs the code-built supply
+    query: listings per area plus a benchmark. Its one-row-per-tract rows are
+    the asked-about tracts (every Silver Spring tract when no area was
+    asked). The same listing SELECT, limited to those tracts, lists the
+    places behind those counts. Returns None when the query is not a supply
+    query, and an empty list when the recount disagrees with the counts on
+    screen, so nothing different is ever ringed.
+    """
+    match = _SUPPLY_LISTING.match(sql.strip())
+    if not match:
+        return None
+    tract_rows = [row for row in rows or () if row.get('geoid') and type(row.get('listing_count')) is int]
+    geoids = [str(row['geoid']) for row in tract_rows]
+    if not geoids or not all(re.fullmatch(r'\d{11}', g) for g in geoids):
+        return {'rows': [], 'truncated': False}
+    expected = sum(row['listing_count'] for row in tract_rows)
+    inside = ", ".join(f"'{g}'" for g in geoids)
+    try:
+        listed, _ = _run_query(f"SELECT DISTINCT geoid, name, source_url FROM (\n{match['listing']}\n) "
+                               f"WHERE geoid IN ({inside})", max_rows=201)
+    except (UnsafeQuery, sqlite3.Error):
+        return {'rows': [], 'truncated': False}
+    if len(listed) > 200:
+        return {'rows': [], 'truncated': True}
+    if len(listed) != expected:
+        return {'rows': [], 'truncated': False}
+    urls = [row['source_url'] for row in listed if row.get('source_url')]
+    found = {}
+    if urls:
+        marks = ", ".join("?" * len(urls))
+        with sqlite3.connect(f'file:{DATABASE_PATH}?mode=ro', uri=True) as con:
+            con.row_factory = sqlite3.Row
+            for table, extra in (('community_venues', ', website AS venue_website'), ('businesses', '')):
+                for place in con.execute(f"SELECT name, category, geoid, source_url, latitude, longitude{extra} "
+                                         f"FROM {table} WHERE source_url IN ({marks})", urls):
+                    found[(place['source_url'], place['name'], place['geoid'])] = dict(place)
+    records = []
+    for row in listed:
+        place = found.get((row.get('source_url'), row.get('name'), row.get('geoid')))
+        if not place:
+            # A place that cannot be found again cannot be ringed; show none
+            # rather than fewer than the answer counted.
+            return {'rows': [], 'truncated': False}
+        records.append(dict(place))
+    return _with_place_details(records)
 
 
 def _is_percentage(column):
