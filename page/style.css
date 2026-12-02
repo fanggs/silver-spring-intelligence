@@ -611,8 +611,12 @@ html{scroll-behavior:auto;}
 .answer-place-links a { color: var(--forest); text-decoration: underline; text-underline-offset: 2px; }
 .answer-places-more { margin-top: 8px; }
 .answer-places-note { margin-top: 12px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-.map-ring-swatch { display: inline-block; width: 13px; height: 13px; margin-right: 7px; vertical-align: -2px; border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 2px var(--white); box-sizing: border-box; }
-.legend-answer-places { margin-top: 6px; font-size: 12.5px; color: var(--ink); }
+.map-ring-swatch { display: inline-block; width: 15px; height: 15px; margin-right: 7px; vertical-align: -3px; border: 3px solid #ffd21f; background: rgba(255, 210, 31, 0.15); border-radius: 50%; box-shadow: 0 0 0 1.5px #152019, inset 0 0 0 1.5px #152019; box-sizing: border-box; }
+/* Answer rings pulse a few times when drawn so the eye finds them. */
+.answer-ring { animation: answer-ring-pulse 1.1s ease-in-out 3; }
+@keyframes answer-ring-pulse { 50% { stroke-width: 7px; stroke-opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .answer-ring { animation: none; } }
+.legend-answer-places { margin-top: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
 .legend-answer-places[hidden] { display: none; }
 .map-area-key .map-ring-swatch { flex: none; margin-right: 0; }
 @media (max-width: 700px) { .legend-answer-places { margin-top: 0; flex-basis: 100%; } }

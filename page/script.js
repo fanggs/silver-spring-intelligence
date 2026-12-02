@@ -40,6 +40,7 @@ function initAppPage() {
     let focusMarker = null;
     // Rings around the places an answer is about.
     let answerRingLayer = null;
+    const ANSWER_RING_COLOR = "#ffd21f";
     const tractLayersByGeoid = new Map();
     let activeGeoids = new Set();
     let boundaryLayer = null;
@@ -528,16 +529,18 @@ function initAppPage() {
         places.forEach(place => {
             const latlng = [place.latitude, place.longitude];
             const halo = L.circleMarker(latlng, {
-                pane: "businessPane", interactive: false,
-                color: "#ffffff", fill: false, opacity: 0.9
+                pane: "businessPane", interactive: false, className: "answer-ring-halo",
+                color: "#152019", fill: false, opacity: 1
             }).addTo(answerRingLayer);
             const popup = document.createElement("div");
             const title = document.createElement("strong");
             title.textContent = place.name;
             popup.append(title, ...placeFacts(place));
+            // Bright yellow with a dark outline: no category dot, area shading
+            // or boundary uses it, and it reads on light and dark tiles.
             const ring = L.circleMarker(latlng, {
-                pane: "businessPane", bubblingMouseEvents: false,
-                color: "#152019", fillColor: "#152019", fillOpacity: 0
+                pane: "businessPane", bubblingMouseEvents: false, className: "answer-ring",
+                color: ANSWER_RING_COLOR, fillColor: ANSWER_RING_COLOR, fillOpacity: 0.15
             }).bindPopup(popup).addTo(answerRingLayer);
             ring.halo = halo;
         });
@@ -548,19 +551,19 @@ function initAppPage() {
         note.append(swatch, `Ringed: ${places.length.toLocaleString()} ${places.length === 1 ? "place" : "places"} from your answer`);
     }
 
-    // Zoomed out, 43 full-size rings merge into one dark blob, so rings
-    // start just outside the 6px category dot and grow as the map zooms in.
+    // Rings sit well outside the 6px category dot in a colour no dot uses,
+    // with a dark outline so they read on any tile or shading. Zoomed out,
+    // many rings overlap, so they shrink a little but stay bold.
     function sizeAnswerRings() {
         if (!map || !answerRingLayer) return;
         const zoom = map.getZoom();
         const close = zoom >= 15;
-        const radius = zoom >= 17 ? 10 : close ? 8.5 : 7.5;
-        const weight = close ? 2.25 : 1.25;
+        const radius = zoom >= 17 ? 14 : close ? 12 : 10.5;
+        const weight = close ? 4 : 3.5;
         answerRingLayer.eachLayer(layer => {
             if (!layer.halo) return;
-            layer.setRadius(radius).setStyle({ weight, opacity: close ? 1 : 0.75 });
-            // The white halo only helps once rings stop overlapping.
-            layer.halo.setRadius(radius).setStyle({ weight: weight + 2, opacity: close ? 0.9 : 0 });
+            layer.setRadius(radius).setStyle({ weight, opacity: 1 });
+            layer.halo.setRadius(radius).setStyle({ weight: weight + 3, opacity: 0.95 });
         });
     }
 
