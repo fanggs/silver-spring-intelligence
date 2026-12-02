@@ -163,7 +163,7 @@ function initAppPage() {
         // A follow-up is answered as a stand-alone question; say which, so a
         // wrong carry-over ("Fenton Village" kept by mistake) is visible.
         const asked = typeof payload?.asked === "string" ? payload.asked.trim() : "";
-        element("answerAsked").textContent = asked ? `Follow-up, answered as: “${asked}”` : "";
+        element("answerAsked").textContent = asked ? `Answered as: “${asked}”` : "";
         element("answerAsked").hidden = !asked;
         const summary = typeof payload?.summary === "string" ? payload.summary.trim() : "";
         const answer = summary || (typeof payload?.answer === "string" ? payload.answer.trim() : "");
@@ -1674,6 +1674,92 @@ function initAppPage() {
     const THREAD_MAX = 3;
     let thread = [];
 
+    // The conversation on screen, oldest first: each answered question with
+    // its whole answer (already in the browser, so reopening one makes no
+    // model call). One answer is open at a time, in full, and the map shows
+    // it; the others are cards with the question and the written answer.
+    let conversation = [];
+    let focusIndex = -1;
+    let threadId = null;
+
+    function contextUpTo(index) {
+        return conversation.slice(0, index + 1).slice(-THREAD_MAX)
+            .map(turn => ({ question: turn.shown, sql: turn.payload.sql || null }));
+    }
+
+    function answerTextOf(payload) {
+        const summary = typeof payload?.summary === "string" ? payload.summary.trim() : "";
+        return summary || (typeof payload?.answer === "string" ? payload.answer.trim() : "");
+    }
+
+    function turnHeader(question, followUp) {
+        const header = document.createElement("p");
+        header.className = "conversation-question";
+        if (followUp) {
+            const tag = document.createElement("span");
+            tag.className = "answer-history-tag";
+            tag.textContent = "Follow-up";
+            header.append(tag, " ");
+        }
+        header.append(question);
+        return header;
+    }
+
+    // pending: the question being answered now, shown last with the live
+    // progress and preview under it.
+    function renderConversation(pending) {
+        const list = element("conversation");
+        const focus = element("answerFocus");
+        element("answerHome").appendChild(focus);
+        list.replaceChildren();
+        const showList = conversation.length > 0 || Boolean(pending);
+        list.hidden = !showList;
+        if (!showList) return;
+        conversation.forEach((turn, index) => {
+            const item = document.createElement("li");
+            const open = !pending && index === focusIndex;
+            item.className = open ? "conversation-turn is-open" : "conversation-turn";
+            if (open) {
+                item.append(turnHeader(turn.question, turn.followUp), focus);
+            } else {
+                const card = document.createElement("button");
+                card.type = "button";
+                card.className = "conversation-card";
+                card.setAttribute("aria-label", `Open the answer to: ${turn.question}`);
+                const text = document.createElement("span");
+                text.className = "conversation-answer";
+                text.textContent = answerTextOf(turn.payload);
+                const more = document.createElement("span");
+                more.className = "conversation-open";
+                more.textContent = "Show map and data";
+                card.append(turnHeader(turn.question, turn.followUp), text, more);
+                card.addEventListener("click", () => focusTurn(index));
+                item.appendChild(card);
+            }
+            list.appendChild(item);
+        });
+        if (pending) {
+            const item = document.createElement("li");
+            item.className = "conversation-turn is-open";
+            item.append(turnHeader(pending.question, pending.followUp), focus);
+            list.appendChild(item);
+        }
+    }
+
+    // Open an earlier answer in full: the map and data switch to it, and a
+    // follow-up now continues from it.
+    function focusTurn(index) {
+        if (ui.askButton.disabled || !conversation[index]) return;
+        focusIndex = index;
+        renderConversation();
+        ui.answer.classList.remove("is-pending");
+        renderAnswer(conversation[index].payload);
+        thread = contextUpTo(index);
+        setAskMode("follow");
+        const header = element("answerFocus").closest("li");
+        if (header && header.getBoundingClientRect().top < 0) header.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
     function askMode() {
         const checked = document.querySelector('#askMode input[name="askMode"]:checked');
         return thread.length && checked ? checked.value : "new";
@@ -1752,7 +1838,7 @@ function initAppPage() {
         return Boolean(text.trim()) && !payload.coverage;
     }
 
-    function saveToHistory(question, payload, savedThread) {
+    function saveToHistory(question, payload, savedThread, savedThreadId) {
         if (demoMode || !isSavable(payload)) return;
         // A follow-up is listed by the stand-alone question it was answered
         // as: "What about Ellsworth?" alone means nothing in a list.
@@ -1760,7 +1846,8 @@ function initAppPage() {
         const key = historyKey(shown);
         const items = readHistory().filter(item => historyKey(item.question) !== key);
         items.unshift({ question: shown, at: Date.now(), payload,
-                        followUp: Boolean(payload.asked), thread: savedThread });
+                        followUp: Boolean(payload.asked), thread: savedThread,
+                        threadId: savedThreadId || null, asked: question.trim() });
         writeHistory(items);
         renderHistory();
     }
@@ -1777,11 +1864,20 @@ function initAppPage() {
         ui.question.value = "";
         fitQuestionBox();
         ui.answer.classList.remove("is-pending");
+        // The whole conversation it belongs to comes back, oldest first,
+        // with this answer open.
+        const turns = item.threadId
+            ? readHistory().filter(entry => entry.threadId === item.threadId).sort((a, b) => a.at - b.at)
+            : [item];
+        conversation = turns.map(entry => ({
+            question: entry.asked || entry.question, shown: entry.question,
+            payload: entry.payload, followUp: Boolean(entry.followUp)
+        }));
+        threadId = item.threadId || null;
+        focusIndex = Math.max(0, turns.findIndex(entry => entry.at === item.at));
+        renderConversation();
         renderAnswer(item.payload);
-        // Reopened answers can be followed up like fresh ones.
-        thread = Array.isArray(item.thread) && item.thread.length
-            ? item.thread.slice(-THREAD_MAX)
-            : [{ question: item.question, sql: item.payload.sql || null }];
+        thread = contextUpTo(focusIndex);
         setAskMode("follow");
         const note = element("answerSavedNote");
         const again = document.createElement("button");
@@ -1880,6 +1976,14 @@ function initAppPage() {
             } else {
                 let previewShown = false;
                 const context = askMode() === "follow" ? thread.slice() : null;
+                // A follow-up is added at the end of the conversation (it
+                // builds on the open answer); a fresh question starts a new one.
+                if (!context) {
+                    conversation = [];
+                    threadId = `t${Date.now().toString(36)}`;
+                }
+                focusIndex = -1;
+                renderConversation({ question, followUp: Boolean(context) });
                 const payload = await askQuestion(question, (stage, preview) => {
                     // The data is back before the sentence is written: show
                     // the map, chart and tables now. The preview carries no
@@ -1910,13 +2014,16 @@ function initAppPage() {
                 if (isSavable(payload)) {
                     // Only a real answer moves the conversation on; after a
                     // refusal or error, the user can rephrase and still follow up.
-                    const turn = { question: (payload.asked || question).trim(), sql: payload.sql || null };
-                    thread = (context ? [...context, turn] : [turn]).slice(-THREAD_MAX);
+                    conversation.push({ question, shown: (payload.asked || question).trim(),
+                                        payload, followUp: Boolean(context) });
+                    focusIndex = conversation.length - 1;
+                    renderConversation();
+                    thread = contextUpTo(focusIndex);
                     ui.question.value = "";
                     fitQuestionBox();
                     setAskMode("follow");
                 }
-                saveToHistory(question, payload, thread);
+                saveToHistory(question, payload, thread, threadId);
             }
         } catch (error) {
             console.warn("CivicLens answer request failed:", error);

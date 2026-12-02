@@ -416,6 +416,17 @@ turns. `python -m evals.follow_ups` runs the chains in
 `evals/follow_up_questions.json` (written before the feature): 10 of 10
 follow-ups restated correctly, mean 9.5 s.
 
+**Conversation on screen (Dec 1).** A thread shows like a chat: earlier
+questions stack as cards (question, written answer, "Show map and data"),
+and one answer is open in full below its question, with the map, places,
+chart and supporting data. There is one map, so it always shows the open
+answer; clicking a card opens that answer and a follow-up then continues
+from it (new turns are added at the end). Cards reuse answers already in
+the browser: no model call. History entries carry a `threadId`, so
+reopening any question brings its whole thread back. The restated
+follow-up question is shown to users, so the prompt asks for plain words
+with no table, column or code names.
+
 **Timing.** `python -m evals.latency --label NAME --repeat 2` runs every
 eval question through the real pipeline and records each step's seconds and
 tokens (`evals/latency_questions.json` holds 36 held-out questions of every
