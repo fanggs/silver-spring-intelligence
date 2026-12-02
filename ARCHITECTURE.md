@@ -398,6 +398,24 @@ Refusals and errors are not saved; asking the same question again moves it
 to the top. Syncing across devices would need sign-in and a persistent
 database (the free Render server's disk is wiped on every deploy).
 
+**Follow-up questions (Dec 1).** After an answer the page offers "Follow
+up" (the default) or "New question". A follow-up sends the last 3 answered
+questions, each as the stand-alone question it was answered as, with its
+SQL (`context` in the request), never earlier answers or rows, so the query
+step still sees no database number. With context, the query step first
+writes one line, `-- question: <the question made to stand alone>`,
+carrying over only what the new question leaves unsaid and, when earlier
+questions differ, only the most recent place or topic. Code strips that
+line and answers the restated question exactly like a fresh one (place
+matching, code-written counts, the answer step), and returns it as
+`asked`; the page shows "Follow-up, answered as: ..." so a wrong
+carry-over is visible. Still one query call and one writing call. A fresh
+question's prompt and cache key are byte-for-byte what they were before
+(`evals/test_follow_ups.py`); a follow-up's cache key includes its earlier
+turns. `python -m evals.follow_ups` runs the chains in
+`evals/follow_up_questions.json` (written before the feature): 10 of 10
+follow-ups restated correctly, mean 9.5 s.
+
 **Timing.** `python -m evals.latency --label NAME --repeat 2` runs every
 eval question through the real pipeline and records each step's seconds and
 tokens (`evals/latency_questions.json` holds 36 held-out questions of every

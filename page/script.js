@@ -160,6 +160,11 @@ function initAppPage() {
 
     function renderAnswer(payload) {
         element("answerSavedNote").hidden = true;
+        // A follow-up is answered as a stand-alone question; say which, so a
+        // wrong carry-over ("Fenton Village" kept by mistake) is visible.
+        const asked = typeof payload?.asked === "string" ? payload.asked.trim() : "";
+        element("answerAsked").textContent = asked ? `Follow-up, answered as: “${asked}”` : "";
+        element("answerAsked").hidden = !asked;
         const summary = typeof payload?.summary === "string" ? payload.summary.trim() : "";
         const answer = summary || (typeof payload?.answer === "string" ? payload.answer.trim() : "");
         const allNotes = Array.isArray(payload?.notes) ? payload.notes.filter(note => typeof note === "string") : [];
@@ -1468,11 +1473,14 @@ function initAppPage() {
 
     // Ask through /ask/stream, which reports each step as it happens, one
     // JSON object per line. Falls back to /ask if the server doesn't have it.
-    async function askQuestion(question, onStage) {
+    async function askQuestion(question, onStage, context) {
+        // A follow-up also sends the earlier questions (stand-alone wording)
+        // and their SQL; never earlier answers or numbers.
+        const body = context && context.length ? { question, context } : { question };
         const options = {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question }) // Exact request: no extra fields.
+            body: JSON.stringify(body)
         };
         const controller = new AbortController();
         const timer = window.setTimeout(() => controller.abort(), ASK_TIMEOUT_MS);
@@ -1647,6 +1655,7 @@ function initAppPage() {
     document.querySelectorAll("[data-question]").forEach(button => {
         button.addEventListener("click", () => {
             ui.question.value = button.dataset.question;
+            setAskMode("new"); // an example is a fresh start
             fitQuestionBox();
             ui.question.focus();
         });
@@ -1656,8 +1665,40 @@ function initAppPage() {
         element("answerLoading").hidden = !loading;
         element("answerHeading").textContent = loading ? "Looking for an answer…" : "What the data says";
         element("answerResult").closest("section.app-answer-panel").setAttribute("aria-busy", String(loading));
-        document.querySelectorAll("[data-question], .answer-history-open").forEach(button => { button.disabled = loading; });
+        document.querySelectorAll("[data-question], .answer-history-open, #askMode input").forEach(button => { button.disabled = loading; });
     }
+
+    // The conversation a follow-up builds on: the last few answered
+    // questions, each as the stand-alone question it was answered as, with
+    // its SQL. The user chooses "Follow up" or "New question" after an answer.
+    const THREAD_MAX = 3;
+    let thread = [];
+
+    function askMode() {
+        const checked = document.querySelector('#askMode input[name="askMode"]:checked');
+        return thread.length && checked ? checked.value : "new";
+    }
+
+    function setAskMode(mode) {
+        const input = document.querySelector(`#askMode input[value="${mode}"]`);
+        if (input) input.checked = true;
+        updateAskMode();
+    }
+
+    function updateAskMode() {
+        const box = element("askMode");
+        box.hidden = thread.length === 0;
+        const follow = askMode() === "follow";
+        const last = thread.length ? thread[thread.length - 1].question : "";
+        element("askModeContext").textContent = !thread.length ? ""
+            : follow ? `Following up on: “${last}”`
+            : "Starts a fresh conversation.";
+        ui.question.placeholder = follow ? "Ask a follow-up, e.g. “What about Ellsworth?”" : "Ask about Silver Spring";
+    }
+
+    document.querySelectorAll('#askMode input[name="askMode"]').forEach(input => {
+        input.addEventListener("change", () => { updateAskMode(); ui.question.focus(); });
+    });
 
     // Past questions, kept only in this browser (localStorage): nothing is
     // sent or stored anywhere else. Each entry holds the whole answer as it
@@ -1706,11 +1747,15 @@ function initAppPage() {
         return Boolean(text.trim()) && !payload.coverage;
     }
 
-    function saveToHistory(question, payload) {
+    function saveToHistory(question, payload, savedThread) {
         if (demoMode || !isSavable(payload)) return;
-        const key = historyKey(question);
+        // A follow-up is listed by the stand-alone question it was answered
+        // as: "What about Ellsworth?" alone means nothing in a list.
+        const shown = (payload.asked || question).trim().replace(/\s+/g, " ");
+        const key = historyKey(shown);
         const items = readHistory().filter(item => historyKey(item.question) !== key);
-        items.unshift({ question: question.trim().replace(/\s+/g, " "), at: Date.now(), payload });
+        items.unshift({ question: shown, at: Date.now(), payload,
+                        followUp: Boolean(payload.asked), thread: savedThread });
         writeHistory(items);
         renderHistory();
     }
@@ -1724,12 +1769,27 @@ function initAppPage() {
     }
 
     function openFromHistory(item) {
-        ui.question.value = item.question;
+        ui.question.value = "";
         fitQuestionBox();
         ui.answer.classList.remove("is-pending");
         renderAnswer(item.payload);
+        // Reopened answers can be followed up like fresh ones.
+        thread = Array.isArray(item.thread) && item.thread.length
+            ? item.thread.slice(-THREAD_MAX)
+            : [{ question: item.question, sql: item.payload.sql || null }];
+        setAskMode("follow");
         const note = element("answerSavedNote");
-        note.textContent = `Saved answer from ${askedOn(item.at)}. Press Ask to get the latest data.`;
+        const again = document.createElement("button");
+        again.type = "button";
+        again.className = "answer-saved-again";
+        again.textContent = "Ask again";
+        again.addEventListener("click", () => {
+            ui.question.value = item.question;
+            fitQuestionBox();
+            setAskMode("new");
+            ui.form.requestSubmit();
+        });
+        note.replaceChildren(`Saved answer from ${askedOn(item.at)}. `, again, " for the latest data.");
         note.hidden = false;
         const panel = element("answerHeading");
         if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1760,6 +1820,12 @@ function initAppPage() {
             const when = document.createElement("span");
             when.className = "answer-history-date";
             when.textContent = askedOn(item.at);
+            if (item.followUp) {
+                const tag = document.createElement("span");
+                tag.className = "answer-history-tag";
+                tag.textContent = "Follow-up";
+                text.prepend(tag, " ");
+            }
             open.append(text, when);
             open.addEventListener("click", () => openFromHistory(item));
             const remove = document.createElement("button");
@@ -1808,6 +1874,7 @@ function initAppPage() {
                 renderAnswer(demoAnswer);
             } else {
                 let previewShown = false;
+                const context = askMode() === "follow" ? thread.slice() : null;
                 const payload = await askQuestion(question, (stage, preview) => {
                     // The data is back before the sentence is written: show
                     // the map, chart and tables now. The preview carries no
@@ -1832,10 +1899,19 @@ function initAppPage() {
                         return;
                     }
                     if (ASK_STAGES[stage]) showMessage(ASK_STAGES[stage]);
-                });
+                }, context);
                 ui.answer.classList.remove("is-pending");
                 renderAnswer(payload);
-                saveToHistory(question, payload);
+                if (isSavable(payload)) {
+                    // Only a real answer moves the conversation on; after a
+                    // refusal or error, the user can rephrase and still follow up.
+                    const turn = { question: (payload.asked || question).trim(), sql: payload.sql || null };
+                    thread = (context ? [...context, turn] : [turn]).slice(-THREAD_MAX);
+                    ui.question.value = "";
+                    fitQuestionBox();
+                    setAskMode("follow");
+                }
+                saveToHistory(question, payload, thread);
             }
         } catch (error) {
             console.warn("CivicLens answer request failed:", error);
