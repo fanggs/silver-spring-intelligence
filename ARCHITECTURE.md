@@ -376,14 +376,19 @@ failures (a rejected query, a trimmed verdict) honest 3.70 -> 4.37, direct
 4.53 -> 4.43. Mean time 13.0 s both.
 
 **"Open in Google Maps" opens the place (Dec 2).** It used to open bare
-coordinates. The link now searches Google Maps anchored on the dot
-(`/maps/search/<query>/@lat,lng,18z`): "name, street address" when the
-listing has one (adding "Silver Spring, MD" when the address has no state),
-"name, Silver Spring, MD" for a unique name without one, and the name alone
-for a name shared in the county (`name_shared` from `/businesses`), so the
-nearest branch shows first. No API key. Checked on 13 random places: 10
-opened their own listing 3-16 m from the dot, 2 a short list around the dot
-with the right place first, 1 a firm Google lists at a newer address.
+coordinates. With a street address the link searches "name, address"
+anchored on the dot (`/maps/search/<query>/@lat,lng,18z`), adding "Silver
+Spring, MD" when the address has no state. The links were checked in
+Google Maps (hidden same-origin frames, 4 at a time) until Google started
+showing its unusual-traffic check after 97; the check stopped there and
+was not worked around. Of 73 checked, 68 opened the right listing (most
+within 30 m) and 5 one 2-3 km away (a different branch, or a business
+Google lists at a newer address). `page/gmaps-checks.json` holds those 5
+(`pin`: the link opens a pin at the dot) and the places without an address
+that checked out (`verified`: name search kept). Name searches for places
+without an address were wrong 3 times in 14, so unverified ones open a pin
+at the dot. Rechecking the rest needs the Google Places API (a key with
+billing; ~480 lookups fit in its free monthly credit).
 
 **Asked-about areas keep their name; outside areas get drawn (Dec 2).** A
 one-tract area in the profile or supply rows used to be labelled by its
