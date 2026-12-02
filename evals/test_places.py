@@ -298,3 +298,15 @@ class DowntownTests(unittest.TestCase):
         con.close()
         self.assertGreater(len(downtown), 1)
         self.assertTrue(point < downtown)
+
+
+class SharedNames(unittest.TestCase):
+    """The map's Google Maps link needs to know when a name is shared (a chain)."""
+
+    def test_businesses_flag_names_used_more_than_once(self):
+        from answers import main
+        points = main.businesses()
+        flags = {p["name"]: p["name_shared"] for p in points if p.get("name")}
+        self.assertTrue(flags.get("7-Eleven"))
+        self.assertTrue(all(isinstance(p["name_shared"], bool) for p in points))
+        self.assertTrue(any(not v for v in flags.values()))

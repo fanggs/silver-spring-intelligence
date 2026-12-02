@@ -375,6 +375,16 @@ Blind judge, 32 answers: honest 3.75 -> 4.25, query 3.62 -> 3.69, insight
 failures (a rejected query, a trimmed verdict) honest 3.70 -> 4.37, direct
 4.53 -> 4.43. Mean time 13.0 s both.
 
+**"Open in Google Maps" opens the place (Dec 2).** It used to open bare
+coordinates. The link now searches Google Maps anchored on the dot
+(`/maps/search/<query>/@lat,lng,18z`): "name, street address" when the
+listing has one (adding "Silver Spring, MD" when the address has no state),
+"name, Silver Spring, MD" for a unique name without one, and the name alone
+for a name shared in the county (`name_shared` from `/businesses`), so the
+nearest branch shows first. No API key. Checked on 13 random places: 10
+opened their own listing 3-16 m from the dot, 2 a short list around the dot
+with the right place first, 1 a firm Google lists at a newer address.
+
 **Asked-about areas keep their name; outside areas get drawn (Dec 2).** A
 one-tract area in the profile or supply rows used to be labelled by its
 tract, which the answer step turned into that tract's nearest neighbourhood
