@@ -122,8 +122,71 @@ async def measure_request(request, call_next):
         stage_timings.reset(token)
 
 
+class Turn(BaseModel):
+    """An earlier question in the same conversation and the SQL that answered it."""
+    question: str
+    sql: str | None = None
+
+
 class Question(BaseModel):
     question: str
+    # Earlier questions the user chose to follow up on, oldest first. Only
+    # the questions and their SQL are used, never earlier answers or rows,
+    # so the query step still sees no number from the database.
+    context: list[Turn] | None = None
+
+
+MAX_CONTEXT_TURNS = 3
+_RESTATED = re.compile(r"^\s*--\s*question:\s*(.+?)\s*$", re.I | re.M)
+
+
+def _context_turns(q):
+    """The last few earlier turns, trimmed to a safe size; [] for a fresh question."""
+    turns = []
+    for turn in (q.context or [])[-MAX_CONTEXT_TURNS:]:
+        text = " ".join(str(turn.question or "").split())[:500]
+        if text:
+            turns.append((text, str(turn.sql or "").strip()[:4000]))
+    return turns
+
+
+def _sql_prompt(schema_prefix, question, turns=()):
+    """The query step's prompt. Without earlier turns it is exactly the
+    prompt used before follow-ups existed."""
+    follow = ""
+    if turns:
+        follow = (
+            "Earlier questions in this conversation, oldest first, with the SQL that answered each:\n"
+            + "".join(f"{i}. {text}\n   SQL: {sql or '(none)'}\n" for i, (text, sql) in enumerate(turns, 1))
+            + "\nThe user question below follows up on them. First write one line, "
+            "'-- question: <the user question rewritten so it stands alone>'. Carry over from the "
+            "earlier questions only what the new question leaves unsaid (the place, the kind of "
+            "business, the measure, the period); anything the new question names replaces the "
+            "earlier one. When earlier questions named different places or topics, carry over only "
+            "the most recent one, never several. If it starts a new topic, write it unchanged. Never put a number in it "
+            "that is not in the questions. Then write the SQL for the rewritten question.\n\n"
+        )
+    return (
+        schema_prefix + follow +
+        f"User question: {question}\n\n"
+        "Write the SQLite SELECT query that answers it, plus up to 3 evidence queries when the "
+        "guidance above calls for them, each after its own '-- evidence: <label>' line. Output only "
+        "the SQL, no explanation and no markdown fences. If the question cannot be "
+        "answered from these tables, output exactly: CANNOT_ANSWER"
+    )
+
+
+def _split_restated(text, fallback):
+    """(restated question, text without that line). The restated question
+    must be one sensible line; otherwise the user's own words are used."""
+    match = _RESTATED.search(text or "")
+    if not match:
+        return fallback, text
+    restated = " ".join(match.group(1).split())
+    rest = (text[:match.start()] + text[match.end():]).strip()
+    if not (3 <= len(restated) <= 300):
+        restated = fallback
+    return restated, rest
 
 
 class ModelNotConfigured(RuntimeError):
@@ -402,15 +465,20 @@ def ask(q: Question, response: Response = None, request: Request = None):
         response.headers['X-CivicLens-Cache'] = 'HIT' if cached is not None else 'MISS'
         if cached is not None:
             return cached
-    result = _answer_question(q)
+    result = _answer(q)
     if key is not None:
         answer_cache.put(key, result)
     return result
 
 
 def _cache_key(q):
+    # A follow-up's words mean different things in different conversations,
+    # so its earlier turns are part of the key. A fresh question's key is
+    # unchanged.
+    turns = _context_turns(q)
+    text = q.question if not turns else json.dumps([turns, q.question.strip()])
     try:
-        return answer_cache.key(DATABASE_PATH, MODEL, q.question)
+        return answer_cache.key(DATABASE_PATH, MODEL, text)
     except OSError:
         return None
 
@@ -435,7 +503,7 @@ def ask_stream(q: Question, request: Request = None):
     def work():
         progress_listener.set(events.put)
         try:
-            result = _answer_question(q)
+            result = _answer(q)
             if key is not None:
                 answer_cache.put(key, result)
             events.put({"result": result})
@@ -465,6 +533,7 @@ def _answer_question(q: Question):
     question = q.question.strip()
     if not question:
         return _cannot("Please ask a question.")
+    turns = _context_turns(q)
     started = time.perf_counter()
 
     # 1. Claude writes the query. It never writes the numbers.
@@ -474,14 +543,7 @@ def _answer_question(q: Question):
         f"{SCHEMA_DESCRIPTION}\n\n{schema_context(DATABASE_PATH)}\n\n{demographic_context.schema_context(DATABASE_PATH)}\n\n"
         f"{insight_context.schema_context(DATABASE_PATH)}\n\n"
     )
-    sql_prompt = (
-        schema_prefix +
-        f"User question: {question}\n\n"
-        "Write the SQLite SELECT query that answers it, plus up to 3 evidence queries when the "
-        "guidance above calls for them, each after its own '-- evidence: <label>' line. Output only "
-        "the SQL, no explanation and no markdown fences. If the question cannot be "
-        "answered from these tables, output exactly: CANNOT_ANSWER"
-    )
+    sql_prompt = _sql_prompt(schema_prefix, question, turns)
     _progress("query")
     try:
         sql = _ask_claude(sql_prompt, max_tokens=SQL_MAX_TOKENS, effort=SQL_EFFORT,
@@ -497,6 +559,15 @@ def _answer_question(q: Question):
     except Exception as exc:
         _log_gap(question, "model_error", f"{type(exc).__name__}: {exc}")
         return _cannot("The language model did not return a usable answer. Please try again or rephrase the question.")
+
+    if turns:
+        # A follow-up is answered as the stand-alone question the model
+        # wrote, so everything below (place matching, code-written counts,
+        # the answer step) works exactly as for a fresh question.
+        restated, sql = _split_restated(sql, question)
+        if restated != question:
+            asked_question.set(restated)
+            question = restated
 
     if "CANNOT_ANSWER" in sql.upper():
         # The model judged that no installed table can answer this. This is
@@ -567,6 +638,7 @@ def _answer_question(q: Question):
             except Exception as repair_exc:
                 _log_gap(question, "model_error", type(repair_exc).__name__, sql)
                 return _cannot("I couldn't retrieve the requested information. Please try a more specific question; this does not establish a data gap.", sql=sql)
+            _, sql = _split_restated(sql, question)
             if "CANNOT_ANSWER" in sql.upper():
                 _log_gap(question, "no_data_for_question")
                 return _cannot()
@@ -2968,6 +3040,23 @@ def _sources(sql, geoids, rows):
         census("B01003", "Total Population", CDP_GEO if is_place else geo,
                "official Silver Spring Census place" if is_place else geo_note)
     return out
+
+
+asked_question = ContextVar("asked_question", default=None)
+
+
+def _answer(q: Question):
+    """_answer_question plus, for a follow-up, the stand-alone question it
+    was answered as ("asked"), so the page can show what was answered."""
+    token = asked_question.set(None)
+    try:
+        result = _answer_question(q)
+        asked = asked_question.get()
+        if asked and isinstance(result, dict):
+            result = {**result, "asked": asked}
+        return result
+    finally:
+        asked_question.reset(token)
 
 
 def _cannot(message: str | None = None, sql: str | None = None):
