@@ -732,18 +732,16 @@ html{scroll-behavior:auto;}
 .answer-history-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .answer-saved-note { margin: 14px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--paper-dark); color: var(--muted); font-size: 13px; }
 
-/* Follow up / New question, shown after an answer. */
+/* "Continuing from ..." with a New question button, shown mid-conversation. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.ask-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; max-width: 1130px; margin: 0 0 10px; padding: 0; border: 0; min-width: 0; }
-.ask-mode-options { display: inline-flex; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); }
-.ask-mode-options label { position: relative; cursor: pointer; }
-.ask-mode-options input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.ask-mode-options span { display: block; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
-.ask-mode-options input:checked + span { background: var(--forest); color: var(--paper); }
-.ask-mode-options input:focus-visible + span { outline: 2px solid var(--forest-light); outline-offset: 2px; }
-.ask-mode-options input:disabled + span { opacity: .5; cursor: wait; }
-.ask-mode-context { flex: 1 1 100%; min-width: 0; margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
-.ask-mode-context q { display: inline; padding: 2px 8px; border-radius: 6px; background: var(--paper-dark); color: var(--ink); font-weight: 600; quotes: none; }
+.ask-continue { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; max-width: 1130px; margin: 0 0 10px; }
+.ask-continue[hidden] { display: none; }
+.ask-continue-text { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.ask-continue-text q { padding: 2px 8px; border-radius: 6px; background: var(--paper-dark); color: var(--ink); font-weight: 600; quotes: none; }
+.ask-new { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ask-new:hover { background: var(--paper-dark); }
+.ask-new:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
+.ask-new:disabled { opacity: .5; cursor: wait; }
 .answer-asked { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .answer-history-tag { display: inline-block; margin-right: 2px; padding: 1px 7px; border-radius: 999px; background: var(--paper-dark); color: var(--muted); font-size: 11px; font-weight: 700; vertical-align: 1px; }
 .answer-saved-again { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -762,4 +760,12 @@ html{scroll-behavior:auto;}
 .conversation-open { font-size: 12px; font-weight: 700; color: var(--forest-light); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Elements laid out with display: flex/grid still obey the hidden attribute. */
-.ask-mode[hidden], .conversation[hidden] { display: none; }
+.conversation[hidden] { display: none; }
+
+/* Example questions: a horizontal row of cards under the question box. */
+.question-examples { display: block; max-width: 1130px; margin-top: 12px; }
+.question-examples[hidden] { display: none; }
+.question-examples-label { display: block; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+.question-examples-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+.question-examples-row button { flex: 0 0 auto; width: 230px; align-items: flex-start; scroll-snap-align: start; }
+@media (max-width: 760px) { .question-examples-row button { width: 78vw; max-width: 280px; } }

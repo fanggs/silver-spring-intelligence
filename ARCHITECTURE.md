@@ -416,6 +416,15 @@ turns. `python -m evals.follow_ups` runs the chains in
 `evals/follow_up_questions.json` (written before the feature): 10 of 10
 follow-ups restated correctly, mean 9.5 s.
 
+**Simpler conversation controls (Dec 1, later).** The two-way Follow up /
+New question switch and the "Follow-up" tags were confusing, so: a fresh
+page shows only the question box with example questions as a horizontal
+row of cards under it. Mid-conversation the examples hide and one line
+says "Continuing from <newest question>" with a New question button. The
+next question always continues from the newest answer, as in any chat;
+opening an older card is only for looking back. History lists whole
+conversations ("<first question> · 3 questions · date").
+
 **Conversation on screen (Dec 1).** A thread shows like a chat: earlier
 questions stack as cards (question, written answer, "Show map and data"),
 and one answer is open in full below its question, with the map, places,
