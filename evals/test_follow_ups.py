@@ -28,7 +28,7 @@ class Prompt(unittest.TestCase):
 
     def test_follow_up_prompt_has_earlier_questions_and_sql_after_the_cached_part(self):
         prompt = main._sql_prompt("SCHEMA\n\n", "What about Ellsworth?",
-                                  [("How many restaurants are in Fenton Village?", "SELECT 1")])
+                                  [("How many restaurants are in Fenton Village?", "SELECT 1", "")])
         self.assertTrue(prompt.startswith("SCHEMA\n\n"))
         self.assertIn("1. How many restaurants are in Fenton Village?", prompt)
         self.assertIn("SQL: SELECT 1", prompt)
@@ -42,6 +42,34 @@ class Prompt(unittest.TestCase):
         self.assertTrue(all(len(t[1]) == 4000 for t in turns))
         self.assertEqual(main._context_turns(main.Question(question="x")), [])
         self.assertEqual(main._context_turns(main.Question(question="x", context=[turn("  ")])), [])
+
+
+class AnswerLead(unittest.TestCase):
+    def test_numbers_are_removed_from_the_earlier_answer(self):
+        lead = main._answer_lead("Kilmarock is the strongest choice, with 38.9% below poverty and $47,227 income. More.")
+        self.assertEqual(lead, "Kilmarock is the strongest choice, with below poverty and income.")
+        self.assertNotRegex(lead, r"\d")
+
+    def test_the_answer_opening_reaches_the_prompt_without_numbers(self):
+        q = main.Question(question="who lives there?", context=[turn("Where would a pantry help most?", "SELECT 1")])
+        q.context[0].answer = "Kilmarock is the strongest choice, at 38.9%."
+        prompt = main._sql_prompt("S\n\n", q.question, main._context_turns(q))
+        self.assertIn("Answer began: Kilmarock is the strongest choice, at", prompt)
+        self.assertNotIn("38.9", prompt)
+
+
+class FilteredArea(unittest.TestCase):
+    SQL = ("SELECT year, COUNT(*) AS n FROM community_crime WHERE geoid IN "
+           "(SELECT geoid FROM places WHERE LOWER(name) = LOWER('Fenton Village')) GROUP BY year")
+
+    def test_unlabelled_rows_get_the_area_from_the_filter(self):
+        note = main._filtered_area_note(self.SQL, [{"year": 2024, "n": 3}])
+        self.assertIn("limited these rows to Fenton Village", note)
+        self.assertNotRegex(note, r"\d")
+
+    def test_labelled_rows_or_no_place_filter_add_nothing(self):
+        self.assertEqual(main._filtered_area_note(self.SQL, [{"area": "Fenton Village", "n": 3}]), "")
+        self.assertEqual(main._filtered_area_note("SELECT COUNT(*) AS n FROM businesses", [{"n": 3}]), "")
 
 
 class Restated(unittest.TestCase):

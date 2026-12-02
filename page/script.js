@@ -1779,7 +1779,8 @@ function initAppPage() {
 
     function contextUpTo(index) {
         return conversation.slice(0, index + 1).slice(-THREAD_MAX)
-            .map(turn => ({ question: turn.shown, sql: turn.payload.sql || null }));
+            .map(turn => ({ question: turn.shown, sql: turn.payload.sql || null,
+                            answer: answerTextOf(turn.payload).slice(0, 400) || null }));
     }
 
     function answerTextOf(payload) {

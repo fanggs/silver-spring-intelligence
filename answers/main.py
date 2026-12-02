@@ -123,9 +123,11 @@ async def measure_request(request, call_next):
 
 
 class Turn(BaseModel):
-    """An earlier question in the same conversation and the SQL that answered it."""
+    """An earlier question in the same conversation, the SQL that answered
+    it and the opening of its answer (numbers are removed before use)."""
     question: str
     sql: str | None = None
+    answer: str | None = None
 
 
 class Question(BaseModel):
@@ -140,13 +142,25 @@ MAX_CONTEXT_TURNS = 3
 _RESTATED = re.compile(r"^\s*--\s*question:\s*(.+?)\s*$", re.I | re.M)
 
 
+_NUMBERS = re.compile(r"[$%]?\d[\d,.]*%?|[$%]")
+
+
+def _answer_lead(text):
+    """The first sentence of an earlier answer with every number removed, so
+    a follow-up like 'who lives there?' can find the place the answer named
+    while the query step still sees no figure from the database."""
+    first = re.split(r"(?<=[.!?])\s", " ".join(str(text or "").split()), maxsplit=1)[0]
+    words = " ".join(_NUMBERS.sub(" ", first).split())
+    return words[:240]
+
+
 def _context_turns(q):
     """The last few earlier turns, trimmed to a safe size; [] for a fresh question."""
     turns = []
     for turn in (q.context or [])[-MAX_CONTEXT_TURNS:]:
         text = " ".join(str(turn.question or "").split())[:500]
         if text:
-            turns.append((text, str(turn.sql or "").strip()[:4000]))
+            turns.append((text, str(turn.sql or "").strip()[:4000], _answer_lead(turn.answer)))
     return turns
 
 
@@ -156,14 +170,19 @@ def _sql_prompt(schema_prefix, question, turns=()):
     follow = ""
     if turns:
         follow = (
-            "Earlier questions in this conversation, oldest first, with the SQL that answered each:\n"
-            + "".join(f"{i}. {text}\n   SQL: {sql or '(none)'}\n" for i, (text, sql) in enumerate(turns, 1))
+            "Earlier questions in this conversation, oldest first, with the SQL that answered each "
+            "and how its answer began (numbers left out):\n"
+            + "".join(f"{i}. {text}\n   SQL: {sql or '(none)'}\n"
+                      + (f"   Answer began: {lead}\n" if lead else "")
+                      for i, (text, sql, lead) in enumerate(turns, 1))
             + "\nThe user question below follows up on them. First write one line, "
             "'-- question: <the user question rewritten so it stands alone>', in plain everyday words "
             "the user would use (it is shown to them), with no table, column or code names. Carry over from the "
             "earlier questions only what the new question leaves unsaid (the place, the kind of "
             "business, the measure, the period); anything the new question names replaces the "
-            "earlier one. When earlier questions named different places or topics, carry over only "
+            "earlier one. Words like 'there', 'that area' or 'that one' can point to a place or thing "
+            "named in the most recent answer (e.g. the area it recommended): use that name. "
+            "When earlier questions named different places or topics, carry over only "
             "the most recent one, never several. If it starts a new topic, write it unchanged. Never put a number in it "
             "that is not in the questions. Then write the SQL for the rewritten question.\n\n"
         )
@@ -760,6 +779,7 @@ def _answer_question(q: Question):
             f"{json.dumps(display_rows, indent=2)}\n\n"
             + "".join(f"Supporting evidence, {item['label']} (another query on the same database):\n"
                       f"{json.dumps(item['display'], indent=2)}\n\n" for item in evidence_display)
+            + _filtered_area_note(executed_sql, rows)
             + f"Notes displayed separately: {' '.join(notes)}\n\n"
             + (f"A line chart of these yearly counts is shown under your answer. {trend['note'] or ''} "
                "Never call a change into or out of a year that is not full a rise or a fall; compare "
@@ -769,6 +789,8 @@ def _answer_question(q: Question):
                "clicking it shows it on the map. Do not repeat addresses in your answer: name a few "
                "places if useful, and say their addresses are in the list below and they are ringed on the map. "
                if locations and sum(1 for place in locations if place) <= MAX_LISTED_PLACES else "") +
+            "If two rows are different names for the same area (the same geoid, or identical figures), "
+            "treat them as one area called by both names and do not comment on it. "
             "Never state latitude or longitude coordinates. Name an area only by its 'area' "
             "value, written exactly (e.g. 'Northwest Park / Oakview'); never write 'Census tract', 'tract' or a "
             "tract number. "
@@ -3072,6 +3094,31 @@ def _sources(sql, geoids, rows):
         census("B01003", "Total Population", CDP_GEO if is_place else geo,
                "official Silver Spring Census place" if is_place else geo_note)
     return out
+
+
+_AREA_KEYS = {"area", "area_name", "name", "place", "neighborhood", "neighbourhood", "label",
+              "tract_name", "geography_name", "district"}
+
+
+def _filtered_area_note(sql, rows):
+    """When the query limited its rows to a named place (geoid IN (SELECT
+    geoid FROM places WHERE name = ...)) but no row names an area, say so:
+    otherwise the answer step doubts the rows cover the area asked about."""
+    if not rows or not isinstance(rows[0], dict):
+        return ""
+    if {k.lower() for k in rows[0]} & _AREA_KEYS:
+        return ""
+    names = []
+    for clause in re.findall(r"FROM\s+places\s+WHERE(.*?)\)\s*(?:\)|AND|OR|GROUP|ORDER|$)", sql or "", re.I | re.S):
+        clause = re.sub(r"\bkind\s*(?:=|IN)\s*\(?\s*'[^']*'(?:\s*,\s*'[^']*')*\s*\)?", " ", clause, flags=re.I)
+        names += [n.strip("% ") for n in re.findall(r"'([^']{2,80})'", clause)]
+    names = list(dict.fromkeys(n for n in names if n))
+    if not names:
+        return ""
+    joined = " and ".join(names)
+    return (f"The query limited these rows to {joined} (its filter selects that area's Census tracts), "
+            f"so they describe {joined} even though no row names it. Do not say the rows might not "
+            "cover it.\n\n")
 
 
 asked_question = ContextVar("asked_question", default=None)

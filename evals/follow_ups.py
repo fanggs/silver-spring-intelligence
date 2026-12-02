@@ -1,7 +1,8 @@
 """Run the follow-up chains in follow_up_questions.json through the real pipeline.
 
 Each later question is sent with the earlier turns as context, the way the
-page sends them (the stand-alone question each was answered as, and its SQL).
+page sends them (the stand-alone question each was answered as, its SQL and
+its answer, whose numbers the API removes).
 Checks the restated question against the chain's expect/forbid words.
 Makes real model calls: about 2 per question.
 
@@ -41,7 +42,7 @@ def run(chains):
             if not ok:
                 print(f"      missing={missing} carried={carried} answered={answered}")
             print(f"      {answer[:160]}")
-            context.append({"question": asked, "sql": result.get("sql")})
+            context.append({"question": asked, "sql": result.get("sql"), "answer": answer})
     return out
 
 
