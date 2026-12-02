@@ -1213,11 +1213,6 @@ function initAppPage() {
 
 
     function drawBusinesses(payload) {
-        if (Array.isArray(payload)) {
-            payload.forEach(point => {
-                if (point && point.name_shared && typeof point.name === "string") sharedPlaceNames.add(point.name.trim().toLowerCase());
-            });
-        }
     if (!map) return;
 
     const points = Array.isArray(payload) ? payload : payload?.businesses;
@@ -1326,35 +1321,42 @@ function initAppPage() {
             .map(rule => rule.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, day => days[day]).replace(/,(?=\S)/g, ", "));
     }
 
-    // The Google Maps link opens the place's own listing, not a bare point.
-    // With a street address it searches "name, address", which picks out
-    // that branch (the McDonald's on Colesville Road, not another one).
-    // Without one, a unique name is searched in Silver Spring; a shared one
-    // (a chain branch) by name alone. Checked on 13 random places (Dec 2):
-    // 10 opened their own listing 3-16 m from the dot, 2 a short list around
-    // the dot with the right place first, and 1 (a firm Google lists at a
-    // newer address) its listing elsewhere. A plain link: no API key.
-    // Names used by more than one place in the county (from /businesses).
-    const sharedPlaceNames = new Set();
+    // The Google Maps link opens the place's own listing, not a bare point:
+    // "name, street address" searched around the dot picks out that branch
+    // (the McDonald's on Colesville Road, not another one). Checked in Google
+    // Maps on Dec 2 until Google started rate-limiting: of 73 places, 68
+    // opened the right listing (most within 30 m) and 5 opened one 2-3 km
+    // away; those 5, and places without an address that were not checked,
+    // open a pin at the dot instead. A plain link: no API key.
+    // Results of checking the links in Google Maps (page/gmaps-checks.json):
+    // places whose search opened the wrong listing, and places without an
+    // address whose search was confirmed right.
+    const gmapsPins = new Set();
+    const gmapsVerified = new Set();
+    fetch("gmaps-checks.json?v=1").then(r => r.ok ? r.json() : null).then(doc => {
+        (doc?.pin || []).forEach(url => gmapsPins.add(url));
+        (doc?.verified || []).forEach(url => gmapsVerified.add(url));
+    }).catch(() => {});
 
     function googleMapsUrl(place) {
         const name = typeof place.name === "string" ? place.name.trim() : "";
         const lat = Number(place.latitude), lng = Number(place.longitude);
+        const pin = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
         // Every search is anchored on the dot, so Google looks there first and
         // the map opens on the right spot even when it shows a short list.
         const near = (text, zoom) => `https://www.google.com/maps/search/${encodeURIComponent(text)}/@${lat},${lng},${zoom}z`;
-        if (name && place.address) {
+        if (!name || gmapsPins.has(place.source_url)) return pin;
+        if (place.address) {
             // Some addresses have no town ("8525 Georgia Avenue"): Georgia
             // Avenue also runs through Washington, so add it.
             const address = /\b(MD|Maryland)\b/i.test(place.address) ? place.address : `${place.address}, Silver Spring, MD`;
             return near(`${name}, ${address}`, 18);
         }
-        const shared = place.name_shared === true || sharedPlaceNames.has(name.toLowerCase());
-        if (name && !shared) return near(`${name}, Silver Spring, MD`, 18);
-        // A chain branch or shared name with no address: the name alone,
-        // around the dot, so the nearest match is the one shown first.
-        if (name) return near(name, 19);
-        return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+        // No street address: a name search was wrong about 1 time in 5 when
+        // checked, so only confirmed ones search by name; the rest open a pin
+        // at the dot, which cannot be the wrong place.
+        if (gmapsVerified.has(place.source_url)) return near(`${name}, Silver Spring, MD`, 18);
+        return pin;
     }
 
     // Address line, where it came from, and outbound map links.

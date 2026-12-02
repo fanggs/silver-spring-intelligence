@@ -1,0 +1,27 @@
+{
+ "about": "Google Maps link checks (Dec 2, 2026). 'pin': places whose name search opened a listing 2-3 km away (wrong branch or moved), so the link opens a pin at the dot. 'verified': places without a street address whose name search was confirmed to open the right listing; other places without an address also open a pin at the dot, since unverified name searches were wrong about 1 in 5 times.",
+ "pin": [
+  "https://www.openstreetmap.org/node/12172790601",
+  "https://www.openstreetmap.org/node/358242577",
+  "https://www.openstreetmap.org/node/5010061169",
+  "https://www.openstreetmap.org/node/565295458",
+  "https://www.openstreetmap.org/way/1047646038"
+ ],
+ "verified": [
+  "https://www.openstreetmap.org/node/1076971275",
+  "https://www.openstreetmap.org/node/2708072099",
+  "https://www.openstreetmap.org/node/358238242",
+  "https://www.openstreetmap.org/node/358251980",
+  "https://www.openstreetmap.org/node/358252138",
+  "https://www.openstreetmap.org/node/367799511",
+  "https://www.openstreetmap.org/node/6285397655",
+  "https://www.openstreetmap.org/node/6285398432",
+  "https://www.openstreetmap.org/node/7802068537",
+  "https://www.openstreetmap.org/way/1568274355",
+  "https://www.openstreetmap.org/way/265147220",
+  "https://www.openstreetmap.org/way/38738904",
+  "https://www.openstreetmap.org/way/38744962",
+  "https://www.openstreetmap.org/way/699963920",
+  "https://www.openstreetmap.org/way/95600676"
+ ]
+}
