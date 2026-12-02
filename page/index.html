@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Ask evidence-backed questions about Silver Spring, Maryland, and see the public data behind every answer.">
     <title>CivicLens — Explore Silver Spring</title>
-    <link rel="stylesheet" href="style.css?v=mapnear-1">
+    <link rel="stylesheet" href="style.css?v=mapnear-2">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <!-- Light/dark theme (Aryan): applied before first paint, browser-only. -->
@@ -143,21 +143,23 @@
             <section id="mapPanel" class="app-map-panel" aria-labelledby="mapHeading">
                 <div class="app-panel-top">
                     <div><p class="section-label">01 / THE PLACE</p><h2 id="mapHeading">Explore the map</h2></div>
-                    <div class="map-panel-actions">
-                        <p class="app-panel-hint">Click a dot for details or an area to select it.</p>
-                        <button id="mapFiltersToggle" type="button" class="map-filters-toggle" aria-controls="mapLegend" aria-expanded="true">Hide filters</button>
-                    </div>
+                    <p class="app-panel-hint">Click a dot for details or an area to select it.</p>
                 </div>
                 <div class="map-workspace">
                     <div class="map-viewport">
                         <div class="app-map-wrap">
                             <div id="map" aria-label="Map of Silver Spring, Maryland"></div>
+                            <!-- Shown on the map only while the filters are hidden. -->
+                            <button id="mapFiltersShow" type="button" class="map-filters-show" aria-controls="mapLegend" aria-expanded="false" hidden><span aria-hidden="true">&#9776;</span> Filters</button>
                             <p id="mapFallback" class="app-map-fallback" hidden>Map library could not load. Check your internet connection and refresh.</p>
                         </div>
                         <p id="layerStatus" class="map-layer-status" role="status" aria-live="polite">Loading map layers…</p>
                     </div>
                     <aside id="mapLegend" class="map-legend" aria-labelledby="mapLegendHeading">
-                        <h3 id="mapLegendHeading">Show on map</h3>
+                        <div class="map-legend-top">
+                            <h3 id="mapLegendHeading">Show on map</h3>
+                            <button id="mapFiltersHide" type="button" class="map-filters-hide" aria-controls="mapLegend" aria-expanded="true">Hide</button>
+                        </div>
                         <p class="map-legend-intro">Uncheck a category to hide it.</p>
                         <label class="map-select-all"><input id="allMapCategories" type="checkbox" checked><span>All categories</span></label>
                         <div id="legendCategories" class="legend-categories" role="group" aria-label="Show or hide map categories"></div>
@@ -188,6 +190,6 @@
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="script.js?v=mapnear-1"></script>
+    <script src="script.js?v=mapnear-2"></script>
 </body>
 </html>

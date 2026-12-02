@@ -1720,16 +1720,21 @@ function initAppPage() {
     const FILTERS_KEY = "civiclens.mapFilters";
     function setFiltersHidden(hidden, remember = true) {
         mapPanel.classList.toggle("filters-hidden", hidden);
-        const button = element("mapFiltersToggle");
-        button.textContent = hidden ? "Show filters" : "Hide filters";
-        button.setAttribute("aria-expanded", String(!hidden));
+        element("mapFiltersShow").hidden = !hidden;
+        element("mapFiltersShow").setAttribute("aria-expanded", String(!hidden));
+        element("mapFiltersHide").setAttribute("aria-expanded", String(!hidden));
         if (remember) {
             try { window.localStorage.setItem(FILTERS_KEY, hidden ? "hidden" : "shown"); } catch (error) { /* storage unavailable */ }
         }
         if (map) requestAnimationFrame(() => map.invalidateSize());
     }
-    element("mapFiltersToggle").addEventListener("click", () => {
-        setFiltersHidden(!mapPanel.classList.contains("filters-hidden"));
+    element("mapFiltersHide").addEventListener("click", () => {
+        setFiltersHidden(true);
+        element("mapFiltersShow").focus();
+    });
+    element("mapFiltersShow").addEventListener("click", () => {
+        setFiltersHidden(false);
+        element("mapFiltersHide").focus();
     });
     // Until the user chooses, phones start with the filters hidden (so the
     // map comes straight after the answer) and wider screens with them shown.

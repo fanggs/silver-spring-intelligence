@@ -419,9 +419,10 @@ follow-ups restated correctly, mean 9.5 s.
 **Map under the open answer on narrow screens; hideable filters (Dec 2).**
 At 1100 px and below (one column), `placeMap()` moves the map panel into
 the open turn of the conversation, right under its answer, and back to its
-column when the layout widens; Leaflet re-measures after each move. The
-"Hide filters" button hides the "Show on map" box and gives the map its
-space; the choice is remembered in localStorage. Until the user chooses,
+column when the layout widens; Leaflet re-measures after each move. A
+"Hide" link in the "Show on map" box's header hides it and gives the map
+its space; while hidden, a "Filters" button on the map's top-right corner
+brings it back. The choice is remembered in localStorage. Until the user chooses,
 phones (760 px and below) start with filters hidden so the map follows the
 answer directly.
 
