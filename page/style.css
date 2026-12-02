@@ -826,3 +826,6 @@ html{scroll-behavior:auto;}
    thread, full width, without a second card around it. */
 .conversation-turn > .app-map-panel { margin: 18px 0 0 -40px; padding: 16px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
 .conversation.is-single .conversation-turn > .app-map-panel { margin-left: 0; }
+
+/* New question scrolls the question box to just under the menu bar. */
+.app-question-form { scroll-margin-top: calc(var(--header-h, 78px) + 14px); }
