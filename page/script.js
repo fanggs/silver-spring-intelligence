@@ -1655,7 +1655,7 @@ function initAppPage() {
     document.querySelectorAll("[data-question]").forEach(button => {
         button.addEventListener("click", () => {
             ui.question.value = button.dataset.question;
-            setAskMode("new"); // an example is a fresh start
+            setAskMode("new"); // an example is a fresh start (already the case when shown)
             fitQuestionBox();
             ui.question.focus();
         });
@@ -1665,7 +1665,7 @@ function initAppPage() {
         element("answerLoading").hidden = !loading;
         element("answerHeading").textContent = loading ? "Looking for an answer…" : "What the data says";
         element("answerResult").closest("section.app-answer-panel").setAttribute("aria-busy", String(loading));
-        document.querySelectorAll("[data-question], .answer-history-open, #askMode input").forEach(button => { button.disabled = loading; });
+        document.querySelectorAll("[data-question], .answer-history-open, #askNew").forEach(button => { button.disabled = loading; });
     }
 
     // The conversation a follow-up builds on: the last few answered
@@ -1692,15 +1692,10 @@ function initAppPage() {
         return summary || (typeof payload?.answer === "string" ? payload.answer.trim() : "");
     }
 
-    function turnHeader(question, followUp) {
+    function turnHeader(question) {
+        // No "follow-up" labels: in a conversation the order says it.
         const header = document.createElement("p");
         header.className = "conversation-question";
-        if (followUp) {
-            const tag = document.createElement("span");
-            tag.className = "answer-history-tag";
-            tag.textContent = "Follow-up";
-            header.append(tag, " ");
-        }
         header.append(question);
         return header;
     }
@@ -1720,7 +1715,7 @@ function initAppPage() {
             const open = !pending && index === focusIndex;
             item.className = open ? "conversation-turn is-open" : "conversation-turn";
             if (open) {
-                item.append(turnHeader(turn.question, turn.followUp), focus);
+                item.append(turnHeader(turn.question), focus);
             } else {
                 const card = document.createElement("button");
                 card.type = "button";
@@ -1732,7 +1727,7 @@ function initAppPage() {
                 const more = document.createElement("span");
                 more.className = "conversation-open";
                 more.textContent = "Show map and data";
-                card.append(turnHeader(turn.question, turn.followUp), text, more);
+                card.append(turnHeader(turn.question), text, more);
                 card.addEventListener("click", () => focusTurn(index));
                 item.appendChild(card);
             }
@@ -1741,54 +1736,47 @@ function initAppPage() {
         if (pending) {
             const item = document.createElement("li");
             item.className = "conversation-turn is-open";
-            item.append(turnHeader(pending.question, pending.followUp), focus);
+            item.append(turnHeader(pending.question), focus);
             list.appendChild(item);
         }
     }
 
-    // Open an earlier answer in full: the map and data switch to it, and a
-    // follow-up now continues from it.
+    // Open an earlier answer in full to look back: the map and data switch
+    // to it. The next question still continues from the newest answer, as
+    // in any chat.
     function focusTurn(index) {
         if (ui.askButton.disabled || !conversation[index]) return;
         focusIndex = index;
         renderConversation();
         ui.answer.classList.remove("is-pending");
         renderAnswer(conversation[index].payload);
-        thread = contextUpTo(index);
-        setAskMode("follow");
         const header = element("answerFocus").closest("li");
         if (header && header.getBoundingClientRect().top < 0) header.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
+    // Mid-conversation the next question continues it ("Continuing from
+    // ..." names the newest question) unless the user presses New question.
+    // A fresh start shows the example questions instead.
     function askMode() {
-        const checked = document.querySelector('#askMode input[name="askMode"]:checked');
-        return thread.length && checked ? checked.value : "new";
+        return thread.length ? "follow" : "new";
     }
 
     function setAskMode(mode) {
-        const input = document.querySelector(`#askMode input[value="${mode}"]`);
-        if (input) input.checked = true;
+        thread = mode === "follow" && conversation.length ? contextUpTo(conversation.length - 1) : [];
         updateAskMode();
     }
 
     function updateAskMode() {
-        const box = element("askMode");
-        box.hidden = thread.length === 0;
-        const follow = askMode() === "follow";
-        const last = thread.length ? thread[thread.length - 1].question : "";
-        // The whole question being followed up, never cut off.
-        const context = element("askModeContext");
-        if (!thread.length) context.replaceChildren();
-        else if (follow) {
-            const quoted = document.createElement("q");
-            quoted.textContent = last;
-            context.replaceChildren("Following up on ", quoted);
-        } else context.replaceChildren("Your next question starts fresh, with no earlier context.");
-        ui.question.placeholder = follow ? "Ask a follow-up…" : "Ask about Silver Spring";
+        const continuing = thread.length > 0;
+        element("askContinue").hidden = !continuing;
+        element("askContinueQuestion").textContent = continuing ? thread[thread.length - 1].question : "";
+        element("questionExamples").hidden = continuing;
+        ui.question.placeholder = continuing ? "Ask a follow-up…" : "Ask about Silver Spring";
     }
 
-    document.querySelectorAll('#askMode input[name="askMode"]').forEach(input => {
-        input.addEventListener("change", () => { updateAskMode(); ui.question.focus(); });
+    element("askNew").addEventListener("click", () => {
+        setAskMode("new");
+        ui.question.focus();
     });
 
     // Past questions, kept only in this browser (localStorage): nothing is
@@ -1844,7 +1832,13 @@ function initAppPage() {
         // as: "What about Ellsworth?" alone means nothing in a list.
         const shown = (payload.asked || question).trim().replace(/\s+/g, " ");
         const key = historyKey(shown);
-        const items = readHistory().filter(item => historyKey(item.question) !== key);
+        // The same question asked again replaces its earlier copy in the same
+        // conversation, or an earlier one-question conversation.
+        const existing = readHistory();
+        const sizes = {};
+        existing.forEach(item => { const id = item.threadId || item.at; sizes[id] = (sizes[id] || 0) + 1; });
+        const items = existing.filter(item => historyKey(item.question) !== key
+            || (item.threadId !== (savedThreadId || null) && sizes[item.threadId || item.at] > 1));
         items.unshift({ question: shown, at: Date.now(), payload,
                         followUp: Boolean(payload.asked), thread: savedThread,
                         threadId: savedThreadId || null, asked: question.trim() });
@@ -1860,24 +1854,33 @@ function initAppPage() {
             : { month: "short", day: "numeric", year: "numeric" });
     }
 
-    function openFromHistory(item) {
+    // A saved conversation, oldest question first. Entries saved before
+    // conversations existed are one-question conversations.
+    function conversations() {
+        const groups = new Map();
+        readHistory().forEach(item => {
+            const id = item.threadId || `single-${item.at}`;
+            if (!groups.has(id)) groups.set(id, []);
+            groups.get(id).push(item);
+        });
+        return [...groups.values()]
+            .map(items => items.sort((x, y) => x.at - y.at))
+            .sort((x, y) => y[y.length - 1].at - x[x.length - 1].at);
+    }
+
+    function openFromHistory(turns) {
         ui.question.value = "";
         fitQuestionBox();
         ui.answer.classList.remove("is-pending");
-        // The whole conversation it belongs to comes back, oldest first,
-        // with this answer open.
-        const turns = item.threadId
-            ? readHistory().filter(entry => entry.threadId === item.threadId).sort((a, b) => a.at - b.at)
-            : [item];
         conversation = turns.map(entry => ({
             question: entry.asked || entry.question, shown: entry.question,
             payload: entry.payload, followUp: Boolean(entry.followUp)
         }));
-        threadId = item.threadId || null;
-        focusIndex = Math.max(0, turns.findIndex(entry => entry.at === item.at));
+        threadId = turns[0].threadId || null;
+        focusIndex = conversation.length - 1;
+        const newest = turns[turns.length - 1];
         renderConversation();
-        renderAnswer(item.payload);
-        thread = contextUpTo(focusIndex);
+        renderAnswer(newest.payload);
         setAskMode("follow");
         const note = element("answerSavedNote");
         const again = document.createElement("button");
@@ -1885,19 +1888,20 @@ function initAppPage() {
         again.className = "answer-saved-again";
         again.textContent = "Ask again";
         again.addEventListener("click", () => {
-            ui.question.value = item.question;
+            ui.question.value = newest.question;
             fitQuestionBox();
             setAskMode("new");
             ui.form.requestSubmit();
         });
-        note.replaceChildren(`Saved answer from ${askedOn(item.at)}. `, again, " for the latest data.");
+        note.replaceChildren(`Saved conversation from ${askedOn(newest.at)}. `, again, " for the latest data.");
         note.hidden = false;
         const panel = element("answerHeading");
         if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
-    function removeFromHistory(item) {
-        writeHistory(readHistory().filter(entry => entry.at !== item.at));
+    function removeFromHistory(turns) {
+        const gone = new Set(turns.map(item => item.at));
+        writeHistory(readHistory().filter(entry => !gone.has(entry.at)));
         renderHistory();
     }
 
@@ -1905,41 +1909,37 @@ function initAppPage() {
         const box = element("answerHistory");
         const list = element("answerHistoryList");
         const more = element("answerHistoryMore");
-        const items = readHistory();
+        const all = conversations();
         list.replaceChildren();
-        box.hidden = items.length === 0;
-        if (!items.length) return;
-        const shown = historyExpanded ? items : items.slice(0, HISTORY_SHOWN);
-        shown.forEach(item => {
+        box.hidden = all.length === 0;
+        if (!all.length) return;
+        const shown = historyExpanded ? all : all.slice(0, HISTORY_SHOWN);
+        shown.forEach(turns => {
+            const first = turns[0];
             const row = document.createElement("li");
             const open = document.createElement("button");
             open.type = "button";
             open.className = "answer-history-open";
             const text = document.createElement("span");
             text.className = "answer-history-question";
-            text.textContent = item.question;
+            text.textContent = first.asked || first.question;
             const when = document.createElement("span");
             when.className = "answer-history-date";
-            when.textContent = askedOn(item.at);
-            if (item.followUp) {
-                const tag = document.createElement("span");
-                tag.className = "answer-history-tag";
-                tag.textContent = "Follow-up";
-                text.prepend(tag, " ");
-            }
+            const count = turns.length > 1 ? `${turns.length} questions · ` : "";
+            when.textContent = count + askedOn(turns[turns.length - 1].at);
             open.append(text, when);
-            open.addEventListener("click", () => openFromHistory(item));
+            open.addEventListener("click", () => openFromHistory(turns));
             const remove = document.createElement("button");
             remove.type = "button";
             remove.className = "answer-history-remove";
-            remove.setAttribute("aria-label", `Remove "${item.question}" from your history`);
+            remove.setAttribute("aria-label", `Remove the conversation "${first.question}" from your history`);
             remove.textContent = "×";
-            remove.addEventListener("click", () => removeFromHistory(item));
+            remove.addEventListener("click", () => removeFromHistory(turns));
             row.append(open, remove);
             list.appendChild(row);
         });
-        more.hidden = items.length <= HISTORY_SHOWN;
-        more.textContent = historyExpanded ? "Show fewer" : `Show all ${items.length}`;
+        more.hidden = all.length <= HISTORY_SHOWN;
+        more.textContent = historyExpanded ? "Show fewer" : `Show all ${all.length}`;
         more.setAttribute("aria-expanded", String(historyExpanded));
     }
 
@@ -1948,7 +1948,7 @@ function initAppPage() {
         renderHistory();
     });
     element("answerHistoryClear").addEventListener("click", () => {
-        if (!window.confirm("Clear your saved questions from this browser?")) return;
+        if (!window.confirm("Clear your saved conversations from this browser?")) return;
         try { window.localStorage.removeItem(HISTORY_KEY); } catch (error) { /* storage unavailable */ }
         historyExpanded = false;
         renderHistory();
@@ -2018,7 +2018,6 @@ function initAppPage() {
                                         payload, followUp: Boolean(context) });
                     focusIndex = conversation.length - 1;
                     renderConversation();
-                    thread = contextUpTo(focusIndex);
                     ui.question.value = "";
                     fitQuestionBox();
                     setAskMode("follow");
