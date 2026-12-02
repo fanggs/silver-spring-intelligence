@@ -760,3 +760,6 @@ html{scroll-behavior:auto;}
 .conversation-card .conversation-question { font-size: 14px; }
 .conversation-answer { font-size: 14px; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .conversation-open { font-size: 12px; font-weight: 700; color: var(--forest-light); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Elements laid out with display: flex/grid still obey the hidden attribute. */
+.ask-mode[hidden], .conversation[hidden] { display: none; }
