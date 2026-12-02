@@ -159,7 +159,8 @@ def _sql_prompt(schema_prefix, question, turns=()):
             "Earlier questions in this conversation, oldest first, with the SQL that answered each:\n"
             + "".join(f"{i}. {text}\n   SQL: {sql or '(none)'}\n" for i, (text, sql) in enumerate(turns, 1))
             + "\nThe user question below follows up on them. First write one line, "
-            "'-- question: <the user question rewritten so it stands alone>'. Carry over from the "
+            "'-- question: <the user question rewritten so it stands alone>', in plain everyday words "
+            "the user would use (it is shown to them), with no table, column or code names. Carry over from the "
             "earlier questions only what the new question leaves unsaid (the place, the kind of "
             "business, the measure, the period); anything the new question names replaces the "
             "earlier one. When earlier questions named different places or topics, carry over only "

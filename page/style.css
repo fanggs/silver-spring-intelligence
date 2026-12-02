@@ -747,3 +747,16 @@ html{scroll-behavior:auto;}
 .answer-asked { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .answer-history-tag { display: inline-block; margin-right: 2px; padding: 1px 7px; border-radius: 999px; background: var(--paper-dark); color: var(--muted); font-size: 11px; font-weight: 700; vertical-align: 1px; }
 .answer-saved-again { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* The conversation: earlier answers as cards, the open one in full. */
+.conversation { display: grid; gap: 12px; margin: 18px 0 0; padding: 0; list-style: none; }
+.conversation-turn { min-width: 0; }
+.conversation-question { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.conversation-turn.is-open { padding-top: 4px; }
+.conversation-turn.is-open > .conversation-question { padding: 10px 14px; border-radius: 10px; background: var(--paper-dark); }
+.conversation-card { display: grid; gap: 6px; width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.conversation-card:hover { background: var(--paper-dark); }
+.conversation-card:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
+.conversation-card .conversation-question { font-size: 14px; }
+.conversation-answer { font-size: 14px; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.conversation-open { font-size: 12px; font-weight: 700; color: var(--forest-light); text-decoration: underline; text-underline-offset: 3px; }

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Ask evidence-backed questions about Silver Spring, Maryland, and see the public data behind every answer.">
     <title>CivicLens — Explore Silver Spring</title>
-    <link rel="stylesheet" href="style.css?v=followup-2">
+    <link rel="stylesheet" href="style.css?v=thread-1">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <!-- Light/dark theme (Aryan): applied before first paint, browser-only. -->
@@ -60,6 +60,10 @@
                 <div class="app-panel-top">
                     <h2 id="answerHeading">What the data says</h2>
                 </div>
+                <!-- The conversation: earlier questions as cards, the open one in full. -->
+                <ol id="conversation" class="conversation" hidden></ol>
+                <div id="answerHome">
+                <div id="answerFocus" class="answer-focus">
                 <p id="answerState" class="answer-state" role="status">Ask a question to see a source-backed answer.</p>
                 <div id="answerLoading" class="answer-loading" hidden aria-hidden="true"><span></span></div>
                 <div id="answerResult" hidden>
@@ -115,6 +119,8 @@
                         </details>
                     </details>
                     <p class="answer-feedback">Was this useful? <a href="feedback.html">Tell us</a></p>
+                </div>
+                </div>
                 </div>
             <div class="question-examples" aria-label="Example questions">
                 <span>Try a question</span>
@@ -181,6 +187,6 @@
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="script.js?v=followup-2"></script>
+    <script src="script.js?v=thread-1"></script>
 </body>
 </html>
