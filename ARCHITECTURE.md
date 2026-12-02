@@ -375,6 +375,18 @@ Blind judge, 32 answers: honest 3.75 -> 4.25, query 3.62 -> 3.69, insight
 failures (a rejected query, a trimmed verdict) honest 3.70 -> 4.37, direct
 4.53 -> 4.43. Mean time 13.0 s both.
 
+**Verdicts only when asked (Dec 2).** The instruction to open with a verdict
+used to switch on when certain data came back (a supply count or the
+neighborhood profile), so a fact question that happened to pull that data
+could open with "Yes." ("What venues are nearby and who lives around
+there?"). Now the answer step opens with Yes/No/Probably/Maybe only when
+the question asks whether to do something, with the recommended area when
+it asks where or which area, and answers fact questions (what, how many,
+who) directly. `evals/verdict_check.py` asks 6 fact and 3 decision
+questions: 8/9 before (the workshop question said "Yes"), 9/9 after;
+"where" questions still lead with the area and decision follow-ups keep
+their verdict.
+
 **Periods, exact categories, kept leads (Nov 30).** Dated tables (crime,
 permits, crashes) default to the 12 months up to their last record unless
 the question names a period; `_period_note` tells the answer step the

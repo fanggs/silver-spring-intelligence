@@ -69,5 +69,18 @@ class RestoreLead(unittest.TestCase):
         self.assertEqual(main._restore_lead(draft, "Maybe. It is unclear.", self.ROWS), "Maybe. It is unclear.")
 
 
+class VerdictOnlyWhenAsked(unittest.TestCase):
+    """A Yes/No/Maybe opening is asked for only when the question asks for a decision."""
+
+    def test_verdict_instructions_depend_on_the_question(self):
+        import inspect
+        source = inspect.getsource(main._answer_question)
+        self.assertIn("only when the question itself asks a yes-or-no question or for a decision", source)
+        self.assertIn("answer those directly and do not give a verdict", source)
+        self.assertIn("If the question asks for a decision (whether to do something) or where to do it", source)
+        self.assertNotIn("Open with a clear verdict (yes, no, or which area) before any figure.\" ", source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
