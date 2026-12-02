@@ -2037,6 +2037,16 @@ function initAppPage() {
         more.setAttribute("aria-expanded", String(historyExpanded));
     }
 
+    // The history card can be folded to its header and opened again. It
+    // opens on every page load, like the map filters.
+    element("answerHistoryToggle").addEventListener("click", event => {
+        const open = event.currentTarget.getAttribute("aria-expanded") !== "true";
+        element("answerHistoryBody").hidden = !open;
+        element("answerHistory").classList.toggle("is-folded", !open);
+        event.currentTarget.textContent = open ? "Hide" : "Show";
+        event.currentTarget.setAttribute("aria-expanded", String(open));
+    });
+
     element("answerHistoryMore").addEventListener("click", () => {
         historyExpanded = !historyExpanded;
         renderHistory();

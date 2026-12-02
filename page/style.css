@@ -829,3 +829,23 @@ html{scroll-behavior:auto;}
 
 /* New question scrolls the question box to just under the menu bar. */
 .app-question-form { scroll-margin-top: calc(var(--header-h, 78px) + 14px); }
+
+/* "Your recent conversations": its own card. Wide screens: under the answer
+   card in the left column, with the map pinned on the right across both.
+   One column: last, after the map, so it never sits between an answer and
+   its map. Its header's Hide/Show folds it to the header. */
+.app-history-panel { grid-area: history; min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--white); }
+.app-history-panel[hidden] { display: none; }
+.app-history-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.app-history-top h2 { margin: 0; font-size: 18px; line-height: 1.2; letter-spacing: -.02em; }
+.app-history-body { margin-top: 14px; }
+.app-history-body[hidden] { display: none; }
+.app-history-panel .answer-history-note { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-top: 12px; }
+.app-columns { grid-template-areas: "answer map" "history map"; grid-template-rows: auto 1fr; }
+.app-answer-panel, .app-history-panel { align-self: start; }
+@media (max-width: 1100px) {
+    .app-columns { grid-template-areas: "answer" "map" "history"; grid-template-rows: none; }
+}
+@media (max-width: 700px) {
+    .app-history-panel { padding: 16px; }
+}
