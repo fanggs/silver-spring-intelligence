@@ -1715,33 +1715,26 @@ function initAppPage() {
     const narrowLayout = window.matchMedia("(max-width: 1100px)");
     narrowLayout.addEventListener("change", () => placeMap());
 
-    // Map filters can be hidden to give the map their space, and brought
-    // back; the choice is remembered in this browser.
-    const FILTERS_KEY = "civiclens.mapFilters";
-    function setFiltersHidden(hidden, remember = true) {
+    // Map filters are shown every time the page loads, on every screen.
+    // "Hide" gives the map their space until the page is reloaded; the
+    // Filters button on the map brings them back sooner.
+    function setFiltersHidden(hidden) {
         mapPanel.classList.toggle("filters-hidden", hidden);
         element("mapFiltersShow").hidden = !hidden;
         element("mapFiltersShow").setAttribute("aria-expanded", String(!hidden));
         element("mapFiltersHide").setAttribute("aria-expanded", String(!hidden));
-        if (remember) {
-            try { window.localStorage.setItem(FILTERS_KEY, hidden ? "hidden" : "shown"); } catch (error) { /* storage unavailable */ }
-        }
         if (map) requestAnimationFrame(() => map.invalidateSize());
     }
     element("mapFiltersHide").addEventListener("click", () => {
         setFiltersHidden(true);
-        element("mapFiltersShow").focus();
+        element("mapFiltersShow").focus({ preventScroll: true });
     });
     element("mapFiltersShow").addEventListener("click", () => {
         setFiltersHidden(false);
-        element("mapFiltersHide").focus();
+        element("mapFiltersHide").focus({ preventScroll: true });
     });
-    // Until the user chooses, phones start with the filters hidden (so the
-    // map comes straight after the answer) and wider screens with them shown.
-    let savedFilters = null;
-    try { savedFilters = window.localStorage.getItem(FILTERS_KEY); } catch (error) { /* storage unavailable */ }
-    const phone = window.matchMedia("(max-width: 760px)").matches;
-    if (savedFilters === "hidden" || (!savedFilters && phone)) setFiltersHidden(true, false);
+    // An earlier version remembered the choice; forget it.
+    try { window.localStorage.removeItem("civiclens.mapFilters"); } catch (error) { /* storage unavailable */ }
 
     // The menu bar stays at the top of the screen; CSS uses its height to pin
     // the map just below it and to stop scrolled-to questions under it.

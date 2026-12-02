@@ -422,9 +422,8 @@ the open turn of the conversation, right under its answer, and back to its
 column when the layout widens; Leaflet re-measures after each move. A
 "Hide" link in the "Show on map" box's header hides it and gives the map
 its space; while hidden, a "Filters" button on the map's top-right corner
-brings it back. The choice is remembered in localStorage. Until the user chooses,
-phones (760 px and below) start with filters hidden so the map follows the
-answer directly.
+brings it back. The filters show on every page load, on every screen;
+hiding them lasts until the page is reloaded.
 
 **Map pinned beside the answers (Dec 2).** On screens wide enough for the
 two columns (over 1100 px), the map panel is `position: sticky` just below
