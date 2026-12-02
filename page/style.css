@@ -808,13 +808,17 @@ html{scroll-behavior:auto;}
     .map-viewport .app-map-wrap { min-height: clamp(300px, calc(100vh - var(--header-h, 78px) - 250px), 560px); }
 }
 
-/* Map filters: a button hides the "Show on map" box and gives the map its
-   space; pressing it again brings the filters back. */
-.map-panel-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right; }
-.map-panel-actions .app-panel-hint { margin: 0; }
-.map-filters-toggle { min-height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-.map-filters-toggle:hover { background: var(--paper-dark); }
-.map-filters-toggle:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
+/* Map filters: "Hide" sits in the filter box's own header; while hidden, a
+   "Filters" button floats on the map's top-right corner, styled like the
+   map's zoom buttons, to bring them back. */
+.map-legend-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.map-legend-top h3 { margin: 0; }
+.map-filters-hide { flex: none; padding: 2px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.map-filters-hide:hover { color: var(--ink); }
+.map-filters-hide:focus-visible, .map-filters-show:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
+.map-filters-show { position: absolute; top: 10px; right: 10px; z-index: 1000; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 2px solid rgba(0, 0, 0, .2); border-radius: 8px; background: #fff; background-clip: padding-box; color: #152019; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.map-filters-show[hidden] { display: none; }
+.map-filters-show:hover { background: #f4f4f4; }
 .app-map-panel.filters-hidden .map-legend { display: none; }
 .app-map-panel.filters-hidden .map-workspace { grid-template-columns: minmax(0, 1fr); }
 
@@ -822,6 +826,3 @@ html{scroll-behavior:auto;}
    thread, full width, without a second card around it. */
 .conversation-turn > .app-map-panel { margin: 18px 0 0 -40px; padding: 16px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
 .conversation.is-single .conversation-turn > .app-map-panel { margin-left: 0; }
-@media (max-width: 760px) {
-    .map-panel-actions { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; text-align: left; }
-}
