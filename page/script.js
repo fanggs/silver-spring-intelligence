@@ -1710,6 +1710,34 @@ function initAppPage() {
         return header;
     }
 
+    const mapPanel = element("mapPanel");
+    const mapHome = mapPanel.parentNode;
+    const narrowLayout = window.matchMedia("(max-width: 1100px)");
+    narrowLayout.addEventListener("change", () => placeMap());
+
+    // Map filters can be hidden to give the map their space, and brought
+    // back; the choice is remembered in this browser.
+    const FILTERS_KEY = "civiclens.mapFilters";
+    function setFiltersHidden(hidden, remember = true) {
+        mapPanel.classList.toggle("filters-hidden", hidden);
+        const button = element("mapFiltersToggle");
+        button.textContent = hidden ? "Show filters" : "Hide filters";
+        button.setAttribute("aria-expanded", String(!hidden));
+        if (remember) {
+            try { window.localStorage.setItem(FILTERS_KEY, hidden ? "hidden" : "shown"); } catch (error) { /* storage unavailable */ }
+        }
+        if (map) requestAnimationFrame(() => map.invalidateSize());
+    }
+    element("mapFiltersToggle").addEventListener("click", () => {
+        setFiltersHidden(!mapPanel.classList.contains("filters-hidden"));
+    });
+    // Until the user chooses, phones start with the filters hidden (so the
+    // map comes straight after the answer) and wider screens with them shown.
+    let savedFilters = null;
+    try { savedFilters = window.localStorage.getItem(FILTERS_KEY); } catch (error) { /* storage unavailable */ }
+    const phone = window.matchMedia("(max-width: 760px)").matches;
+    if (savedFilters === "hidden" || (!savedFilters && phone)) setFiltersHidden(true, false);
+
     // The menu bar stays at the top of the screen; CSS uses its height to pin
     // the map just below it and to stop scrolled-to questions under it.
     function syncHeaderHeight() {
@@ -1738,6 +1766,7 @@ function initAppPage() {
         const list = element("conversation");
         const focus = element("answerFocus");
         element("answerHome").appendChild(focus);
+        mapHome.appendChild(mapPanel); // out of the list before it is rebuilt
         list.replaceChildren();
         const total = conversation.length + (pending ? 1 : 0);
         list.hidden = total === 0;
@@ -1772,6 +1801,19 @@ function initAppPage() {
             item.className = "conversation-turn is-open";
             item.append(turnHeader(pending.question, conversation.length > 0), focus);
             list.appendChild(item);
+        }
+        placeMap();
+    }
+
+    // Phones and tablets (one column): the map moves directly under the open
+    // answer, so the two are together instead of separated by the rest of
+    // the thread and the history. Wide screens keep it pinned on the right.
+    function placeMap() {
+        const open = element("answerFocus").closest("li.conversation-turn");
+        const target = narrowLayout.matches && open ? open : mapHome;
+        if (mapPanel.parentNode !== target) {
+            target.appendChild(mapPanel);
+            if (map) requestAnimationFrame(() => map.invalidateSize());
         }
     }
 

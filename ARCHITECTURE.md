@@ -416,6 +416,15 @@ turns. `python -m evals.follow_ups` runs the chains in
 `evals/follow_up_questions.json` (written before the feature): 10 of 10
 follow-ups restated correctly, mean 9.5 s.
 
+**Map under the open answer on narrow screens; hideable filters (Dec 2).**
+At 1100 px and below (one column), `placeMap()` moves the map panel into
+the open turn of the conversation, right under its answer, and back to its
+column when the layout widens; Leaflet re-measures after each move. The
+"Hide filters" button hides the "Show on map" box and gives the map its
+space; the choice is remembered in localStorage. Until the user chooses,
+phones (760 px and below) start with filters hidden so the map follows the
+answer directly.
+
 **Map pinned beside the answers (Dec 2).** On screens wide enough for the
 two columns (over 1100 px), the map panel is `position: sticky` just below
 the sticky menu bar and capped to the screen height, so a long conversation

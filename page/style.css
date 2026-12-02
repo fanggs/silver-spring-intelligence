@@ -807,3 +807,21 @@ html{scroll-behavior:auto;}
     .app-map-panel { position: sticky; top: calc(var(--header-h, 78px) + 16px); max-height: calc(100vh - var(--header-h, 78px) - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .map-viewport .app-map-wrap { min-height: clamp(300px, calc(100vh - var(--header-h, 78px) - 250px), 560px); }
 }
+
+/* Map filters: a button hides the "Show on map" box and gives the map its
+   space; pressing it again brings the filters back. */
+.map-panel-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right; }
+.map-panel-actions .app-panel-hint { margin: 0; }
+.map-filters-toggle { min-height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.map-filters-toggle:hover { background: var(--paper-dark); }
+.map-filters-toggle:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
+.app-map-panel.filters-hidden .map-legend { display: none; }
+.app-map-panel.filters-hidden .map-workspace { grid-template-columns: minmax(0, 1fr); }
+
+/* Phones and tablets: the map sits right under the open answer in the
+   thread, full width, without a second card around it. */
+.conversation-turn > .app-map-panel { margin: 18px 0 0 -40px; padding: 16px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
+.conversation.is-single .conversation-turn > .app-map-panel { margin-left: 0; }
+@media (max-width: 760px) {
+    .map-panel-actions { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; text-align: left; }
+}
