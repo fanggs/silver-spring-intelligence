@@ -714,3 +714,20 @@ html{scroll-behavior:auto;}
 
 /* Data shown while the written answer is still coming */
 .app-answer-text.is-pending{color:var(--muted);font-style:italic;font-size:15px;}
+
+/* Past questions, saved in this browser. Same look as "Try a question". */
+.answer-history { margin-top: 20px; }
+.answer-history-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+.answer-history-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.answer-history-list li { display: flex; align-items: stretch; min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--white); overflow: hidden; }
+.answer-history-open { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 44px; padding: 10px 12px; border: 0; background: transparent; color: var(--ink); font-size: 13px; line-height: 1.5; text-align: left; cursor: pointer; }
+.answer-history-question { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.answer-history-date { flex: none; color: var(--muted); font-size: 12px; }
+.answer-history-remove { flex: none; width: 44px; border: 0; border-left: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.answer-history-open:hover, .answer-history-remove:hover { background: var(--paper-dark); }
+.answer-history-open:disabled { opacity: .5; cursor: wait; }
+.answer-history-open:focus-visible, .answer-history-remove:focus-visible, .answer-history-clear:focus-visible { outline: 2px solid var(--forest-light); outline-offset: -2px; }
+.answer-history-clear { padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.answer-history-more { margin-top: 8px; }
+.answer-history-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.answer-saved-note { margin: 14px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--paper-dark); color: var(--muted); font-size: 13px; }
