@@ -90,3 +90,41 @@ class RunProfileTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AskedAreaName(unittest.TestCase):
+    """A one-tract area is labelled with the name the user asked about."""
+    OUTSIDE = ["24031701703"]  # Takoma/Langley planning area, outside Silver Spring
+
+    def rows(self, sql):
+        from answers import main
+        rows, _ = main._run_query(sql)
+        return rows
+
+    def test_profile_row_uses_the_asked_name(self):
+        from answers import area_profile
+        rows = self.rows(area_profile.profile_sql(self.OUTSIDE, "Takoma/Langley"))
+        self.assertEqual(rows[0]["area"], "Takoma/Langley")
+        self.assertEqual(rows[0]["geoid"], "24031701703")
+        self.assertEqual(rows[-1]["area"], "Silver Spring (all 19 areas)")
+
+    def test_supply_row_uses_the_asked_name(self):
+        from answers import area_profile
+        listing = "SELECT geoid, name, source_url FROM businesses WHERE category IN ('cafe')"
+        rows = self.rows(area_profile.supply_sql(listing, "cafes", self.OUTSIDE, "Takoma/Langley"))
+        self.assertEqual(rows[0]["area"], "Takoma/Langley")
+
+    def test_several_tracts_keep_their_own_names(self):
+        from answers import area_profile
+        from answers import main
+        geoids = [r["geoid"] for r in self.rows("SELECT geoid FROM places WHERE name = 'Fenton Village'")]
+        self.assertGreater(len(geoids), 1)
+        rows = self.rows(area_profile.profile_sql(geoids, "Fenton Village"))
+        self.assertTrue(all(r["area"] != "Fenton Village" for r in rows[:len(geoids)]))
+        self.assertIn("Fenton Village", [r["area"] for r in rows])
+
+    def test_map_can_fetch_specific_tracts(self):
+        from answers import main
+        features = main.tracts(geoids="24031701703,not-a-geoid")["features"]
+        self.assertEqual([f["properties"]["geoid"] for f in features], ["24031701703"])
+        self.assertEqual(len(main.tracts()["features"]), 19)

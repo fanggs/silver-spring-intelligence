@@ -373,7 +373,7 @@ def _scope_clause(scope: str):
 
 
 @app.get("/tracts")
-def tracts(scope: str = "silver-spring"):
+def tracts(scope: str = "silver-spring", geoids: str | None = None):
     """
     Tract boundaries as GeoJSON, for the map to draw. Silver Spring only by
     default — drawing all 232 county tracts put a second, bigger outline
@@ -381,6 +381,12 @@ def tracts(scope: str = "silver-spring"):
     Geometry only plus a few display values — no AI involved.
     """
     clause, args = _scope_clause(scope)
+    if geoids is not None:
+        # Specific tracts (up to 50), e.g. an answer's area just outside
+        # Silver Spring that the default map does not draw.
+        wanted = [g for g in geoids.split(",") if re.fullmatch(r"\d{11}", g.strip())][:50]
+        clause = f" AND geoid IN ({','.join('?' * len(wanted))})" if wanted else " AND 0"
+        args = tuple(g.strip() for g in wanted)
     conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     rows = conn.execute(

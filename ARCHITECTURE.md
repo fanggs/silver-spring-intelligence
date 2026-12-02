@@ -375,6 +375,17 @@ Blind judge, 32 answers: honest 3.75 -> 4.25, query 3.62 -> 3.69, insight
 failures (a rejected query, a trimmed verdict) honest 3.70 -> 4.37, direct
 4.53 -> 4.43. Mean time 13.0 s both.
 
+**Asked-about areas keep their name; outside areas get drawn (Dec 2).** A
+one-tract area in the profile or supply rows used to be labelled by its
+tract, which the answer step turned into that tract's nearest neighbourhood
+name: "What about Takoma Langley?" was answered about "New Hampshire
+Gardens". A one-tract area is now labelled with the name asked about
+(several-tract areas already had a named total row). And the map draws only
+Silver Spring's 19 tracts, so an area outside it had nothing to highlight:
+`/tracts?geoids=...` now returns specific tracts, and the page fetches the
+outlines an answer highlights but the map lacks. Business dots still cover
+Silver Spring only, so the map's place count reads 0 there.
+
 **Verdicts only when asked (Dec 2).** The instruction to open with a verdict
 used to switch on when certain data came back (a supply count or the
 neighborhood profile), so a fact question that happened to pull that data
