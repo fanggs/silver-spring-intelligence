@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Ask evidence-backed questions about Silver Spring, Maryland, and see the public data behind every answer.">
     <title>CivicLens — Explore Silver Spring</title>
-    <link rel="stylesheet" href="style.css?v=sticky-1">
+    <link rel="stylesheet" href="style.css?v=mapnear-1">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <!-- Light/dark theme (Aryan): applied before first paint, browser-only. -->
@@ -140,10 +140,13 @@
             </div>
             </section>
 
-            <section class="app-map-panel" aria-labelledby="mapHeading">
+            <section id="mapPanel" class="app-map-panel" aria-labelledby="mapHeading">
                 <div class="app-panel-top">
                     <div><p class="section-label">01 / THE PLACE</p><h2 id="mapHeading">Explore the map</h2></div>
-                    <p class="app-panel-hint">Click a dot for details or an area to select it.</p>
+                    <div class="map-panel-actions">
+                        <p class="app-panel-hint">Click a dot for details or an area to select it.</p>
+                        <button id="mapFiltersToggle" type="button" class="map-filters-toggle" aria-controls="mapLegend" aria-expanded="true">Hide filters</button>
+                    </div>
                 </div>
                 <div class="map-workspace">
                     <div class="map-viewport">
@@ -185,6 +188,6 @@
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="script.js?v=sticky-1"></script>
+    <script src="script.js?v=mapnear-1"></script>
 </body>
 </html>
