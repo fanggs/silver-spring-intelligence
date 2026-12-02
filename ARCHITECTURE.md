@@ -375,6 +375,19 @@ Blind judge, 32 answers: honest 3.75 -> 4.25, query 3.62 -> 3.69, insight
 failures (a rejected query, a trimmed verdict) honest 3.70 -> 4.37, direct
 4.53 -> 4.43. Mean time 13.0 s both.
 
+**Follow-ups that point at the answer; unlabelled area rows (Dec 2).** Found
+while building the demo history. (1) "who lives there?" after "Where would a
+food pantry help most?" was read as Silver Spring, because follow-ups only
+saw earlier questions. Each earlier turn now also carries the first
+sentence of its answer, with every number removed (`_answer_lead`, done in
+the API whatever the page sends), so "there" resolves to the area the answer
+named while the query step still sees no database figure. (2) A query that
+filters to a place (`geoid IN (SELECT geoid FROM places WHERE name = ...)`)
+but returns no area column made the answer step say "the rows don't name
+Fenton Village"; `_filtered_area_note` now tells it which area the filter
+selected. (3) Two names for one Census area are treated as one area,
+without comment. Follow-up chains 11/11 (new chain f10), verdict check 9/9.
+
 **"Open in Google Maps" opens the place (Dec 2).** It used to open bare
 coordinates. With a street address the link searches "name, address"
 anchored on the dot (`/maps/search/<query>/@lat,lng,18z`), adding "Silver

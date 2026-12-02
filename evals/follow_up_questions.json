@@ -1,42 +1,263 @@
 {
   "about": "Follow-up chains, written before the follow-up feature was built (Dec 1). Each chain is asked in order; every later question is sent with the earlier ones as context. 'expect' lists word groups the restated question must contain (any word in a group counts); 'forbid' lists words it must not contain (a topic or place wrongly carried over).",
   "chains": [
-    {"id": "f01-place-swap", "turns": [
-      {"question": "How many restaurants are in Fenton Village?"},
-      {"question": "What about Ellsworth?", "expect": [["restaurant"], ["Ellsworth"]], "forbid": ["Fenton"]}
-    ]},
-    {"id": "f02-business-swap", "turns": [
-      {"question": "Should I open a bookstore in Fenton Village?"},
-      {"question": "What about a coffee shop?", "expect": [["coffee", "cafe", "café"], ["Fenton"]], "forbid": ["bookstore"]}
-    ]},
-    {"id": "f03-measure-swap", "turns": [
-      {"question": "Are building permits in Fenton Village going up?"},
-      {"question": "What about crime?", "expect": [["crime"], ["Fenton"]], "forbid": ["permit"]}
-    ]},
-    {"id": "f04-compare", "turns": [
-      {"question": "What is the median household income in Woodside?"},
-      {"question": "How does that compare to Long Branch?", "expect": [["income"], ["Long Branch"], ["Woodside"]]}
-    ]},
-    {"id": "f05-rate", "turns": [
-      {"question": "How many grocery stores are in Long Branch?"},
-      {"question": "Per resident?", "expect": [["grocer"], ["Long Branch"], ["resident", "capita", "1,000", "person", "people"]]}
-    ]},
-    {"id": "f06-new-topic-place", "turns": [
-      {"question": "How many restaurants are in Fenton Village?"},
-      {"question": "How many gyms are in Silver Spring?", "expect": [["gym", "fitness"], ["Silver Spring"]], "forbid": ["Fenton", "restaurant"]}
-    ]},
-    {"id": "f07-new-topic", "turns": [
-      {"question": "Should I open a gym in Downtown Silver Spring?"},
-      {"question": "What languages are spoken at home in Silver Spring?", "expect": [["language"]], "forbid": ["gym", "Downtown"]}
-    ]},
-    {"id": "f08-measure-chain", "turns": [
-      {"question": "Which part of Silver Spring has the most renters?"},
-      {"question": "And the most households without a car?", "expect": [["car", "vehicle"]], "forbid": ["renter"]}
-    ]},
-    {"id": "f09-three-turns", "turns": [
-      {"question": "How many restaurants are in Fenton Village?"},
-      {"question": "What about Ellsworth?", "expect": [["restaurant"], ["Ellsworth"]]},
-      {"question": "And cafes?", "expect": [["cafe", "café", "coffee"], ["Ellsworth"]], "forbid": ["Fenton"]}
-    ]}
+    {
+      "id": "f01-place-swap",
+      "turns": [
+        {
+          "question": "How many restaurants are in Fenton Village?"
+        },
+        {
+          "question": "What about Ellsworth?",
+          "expect": [
+            [
+              "restaurant"
+            ],
+            [
+              "Ellsworth"
+            ]
+          ],
+          "forbid": [
+            "Fenton"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f02-business-swap",
+      "turns": [
+        {
+          "question": "Should I open a bookstore in Fenton Village?"
+        },
+        {
+          "question": "What about a coffee shop?",
+          "expect": [
+            [
+              "coffee",
+              "cafe",
+              "caf\u00e9"
+            ],
+            [
+              "Fenton"
+            ]
+          ],
+          "forbid": [
+            "bookstore"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f03-measure-swap",
+      "turns": [
+        {
+          "question": "Are building permits in Fenton Village going up?"
+        },
+        {
+          "question": "What about crime?",
+          "expect": [
+            [
+              "crime"
+            ],
+            [
+              "Fenton"
+            ]
+          ],
+          "forbid": [
+            "permit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f04-compare",
+      "turns": [
+        {
+          "question": "What is the median household income in Woodside?"
+        },
+        {
+          "question": "How does that compare to Long Branch?",
+          "expect": [
+            [
+              "income"
+            ],
+            [
+              "Long Branch"
+            ],
+            [
+              "Woodside"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f05-rate",
+      "turns": [
+        {
+          "question": "How many grocery stores are in Long Branch?"
+        },
+        {
+          "question": "Per resident?",
+          "expect": [
+            [
+              "grocer"
+            ],
+            [
+              "Long Branch"
+            ],
+            [
+              "resident",
+              "capita",
+              "1,000",
+              "person",
+              "people"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f06-new-topic-place",
+      "turns": [
+        {
+          "question": "How many restaurants are in Fenton Village?"
+        },
+        {
+          "question": "How many gyms are in Silver Spring?",
+          "expect": [
+            [
+              "gym",
+              "fitness"
+            ],
+            [
+              "Silver Spring"
+            ]
+          ],
+          "forbid": [
+            "Fenton",
+            "restaurant"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f07-new-topic",
+      "turns": [
+        {
+          "question": "Should I open a gym in Downtown Silver Spring?"
+        },
+        {
+          "question": "What languages are spoken at home in Silver Spring?",
+          "expect": [
+            [
+              "language"
+            ]
+          ],
+          "forbid": [
+            "gym",
+            "Downtown"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f08-measure-chain",
+      "turns": [
+        {
+          "question": "Which part of Silver Spring has the most renters?"
+        },
+        {
+          "question": "And the most households without a car?",
+          "expect": [
+            [
+              "car",
+              "vehicle"
+            ]
+          ],
+          "forbid": [
+            "renter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f09-three-turns",
+      "turns": [
+        {
+          "question": "How many restaurants are in Fenton Village?"
+        },
+        {
+          "question": "What about Ellsworth?",
+          "expect": [
+            [
+              "restaurant"
+            ],
+            [
+              "Ellsworth"
+            ]
+          ]
+        },
+        {
+          "question": "And cafes?",
+          "expect": [
+            [
+              "cafe",
+              "caf\u00e9",
+              "coffee"
+            ],
+            [
+              "Ellsworth"
+            ]
+          ],
+          "forbid": [
+            "Fenton"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f10-answer-reference",
+      "turns": [
+        {
+          "question": "Where would a new food pantry help the most in Silver Spring?"
+        },
+        {
+          "question": "who lives there?",
+          "expect": [
+            [
+              "Kilmarock",
+              "Oakview",
+              "Northwest Park",
+              "Long Branch",
+              "Brookside",
+              "Takoma",
+              "Clifton",
+              "Indian Spring",
+              "Woodside",
+              "Fenton",
+              "Ellsworth",
+              "Downtown",
+              "Franklin",
+              "Montgomery",
+              "Browns",
+              "Falkland",
+              "Blair",
+              "New Hampshire",
+              "Lyttonsville",
+              "Rosemary",
+              "Seven Oaks",
+              "East Silver Spring",
+              "Silver Spring Park",
+              "Sligo"
+            ]
+          ],
+          "forbid": [
+            "poverty rate",
+            "highest"
+          ]
+        }
+      ]
+    }
   ]
 }
